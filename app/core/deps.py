@@ -36,6 +36,7 @@ def get_token_payload(
 
 
 PayloadDep = Annotated[TokenPayload, Depends(get_token_payload)]
+TokenPayloadDep = PayloadDep
 DbDep = Annotated[Session, Depends(get_db)]
 
 

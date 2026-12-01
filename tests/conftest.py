@@ -53,6 +53,17 @@ def redis_ready() -> None:
         pytest.skip(f"Redis 不可达 {host}:{port}（本地不装 Redis，请在服务器上跑）")
 
 
+@pytest.fixture()
+def redis_clean(redis_ready: None):
+    """登录失败计数与令牌黑名单会在用例之间串味，相关的用例前后各清一次库。"""
+    from app.core.cache import get_client
+
+    client = get_client()
+    client.flushdb()
+    yield
+    client.flushdb()
+
+
 @pytest.fixture(scope="session")
 def schema_ready(test_database_url: str) -> str:
     """测试库表结构由 Alembic 迁移负责，这里只确认迁移已执行过。"""
