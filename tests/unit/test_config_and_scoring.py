@@ -25,13 +25,14 @@ BASE = {
 
 
 def test_composite_weights_sum_must_be_one() -> None:
-    """四项权重之和不为 1 时启动即失败，避免排序口径漂移。"""
+    """五项权重之和不为 1 时启动即失败，避免排序口径漂移。"""
     ok = _settings(**BASE)
     assert abs(
         ok.COMPOSITE_WEIGHT_FRESH
         + ok.COMPOSITE_WEIGHT_PRICE
         + ok.COMPOSITE_WEIGHT_TRUST
         + ok.COMPOSITE_WEIGHT_TEXT
+        + ok.COMPOSITE_WEIGHT_POPULARITY
         - 1.0
     ) < 1e-9
 

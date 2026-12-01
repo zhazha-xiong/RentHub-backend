@@ -96,3 +96,16 @@ def require_role(*roles: str) -> Callable[..., object]:
         return user
 
     return _checker
+
+
+def require_merchant(user: CurrentUser) -> object:
+    """商家专属依赖：非商家一律 403。"""
+    if getattr(user, "role", None) != "merchant":
+        raise AppError(ErrorCode.AUTH_FORBIDDEN, "该操作仅限商家")
+    return user
+
+
+#: 管理员依赖别名，路由签名里直接写 `operator: AdminUser`
+AdminUser = Annotated[object, Depends(require_role("admin"))]
+#: 商家依赖别名
+MerchantUser = Annotated[object, Depends(require_merchant)]

@@ -430,6 +430,36 @@ def change_status(
     db.commit()
 
 
+def delete_listing(db: Session, listing_id: int, viewer: object) -> None:
+    """软删除：只置 deleted_at，订单快照保留。
+
+    商家只能删自己的房源，管理员可删任意房源；
+    该房源存在 `pending` 或 `confirmed` 订单时拒绝，避免砸掉在途交易。
+    """
+    from app.repositories import order_repo
+
+    listing = listing_repo.get(db, listing_id)
+    if listing is None:
+        raise AppError(ErrorCode.LISTING_NOT_FOUND, "房源不存在")
+
+    role = getattr(viewer, "role", None)
+    viewer_id = getattr(viewer, "id", None)
+    if role != "admin" and not (role == "merchant" and viewer_id == listing.merchant_id):
+        # 越权与不存在统一 404，避免探测
+        raise AppError(ErrorCode.LISTING_NOT_FOUND, "房源不存在")
+
+    active = order_repo.count_active_for_listing(db, listing.id)
+    if active:
+        raise AppError(
+            ErrorCode.LISTING_STATUS_INVALID,
+            "该房源有进行中的订单，不能删除",
+            {"listing_id": listing.id, "active_orders": active},
+        )
+
+    listing_repo.soft_delete(db, listing)
+    db.commit()
+
+
 def _own_listing(db: Session, merchant_id: int, listing_id: int) -> Listing:
     listing = listing_repo.get(db, listing_id)
     if listing is None or listing.merchant_id != merchant_id:

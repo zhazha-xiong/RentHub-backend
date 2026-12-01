@@ -51,10 +51,14 @@ class Settings(BaseSettings):
     MEDIA_MAX_IMAGE_COUNT: int = 12
 
     # --- 可选：检索 ---
-    COMPOSITE_WEIGHT_TEXT: float = 0.532
-    COMPOSITE_WEIGHT_FRESH: float = 0.270
-    COMPOSITE_WEIGHT_PRICE: float = 0.122
-    COMPOSITE_WEIGHT_TRUST: float = 0.076
+    # 五分量权重，和必须为 1（默认 0.50 + 0.26 + 0.12 + 0.07 + 0.05）
+    COMPOSITE_WEIGHT_FRESH: float = 0.50
+    COMPOSITE_WEIGHT_PRICE: float = 0.26
+    COMPOSITE_WEIGHT_TRUST: float = 0.12
+    COMPOSITE_WEIGHT_TEXT: float = 0.07
+    COMPOSITE_WEIGHT_POPULARITY: float = 0.05
+    #: 收藏热度分量封顶值：favorite_count 超过它按它算，避免单条爆款压平整页
+    COMPOSITE_POPULARITY_CAP: int = 50
 
     # --- 可选：AI ---
     LLM_BASE_URL: str | None = None
@@ -76,17 +80,18 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _composite_weights_sum_to_one(self) -> Settings:
-        """综合排序四项权重之和必须为 1，否则得分不可比、排序口径会漂移。"""
+        """综合排序五分量权重之和必须为 1，否则得分不可比、排序口径会漂移。"""
         total = (
             self.COMPOSITE_WEIGHT_FRESH
             + self.COMPOSITE_WEIGHT_PRICE
             + self.COMPOSITE_WEIGHT_TRUST
             + self.COMPOSITE_WEIGHT_TEXT
+            + self.COMPOSITE_WEIGHT_POPULARITY
         )
         if abs(total - 1.0) > 1e-6:
             raise ValueError(
-                "COMPOSITE_WEIGHT_* 四项之和必须为 1，当前为 "
-                f"{total:.6f}（FRESH/PRICE/TRUST/TEXT）"
+                "COMPOSITE_WEIGHT_* 五项之和必须为 1，当前为 "
+                f"{total:.6f}（FRESH/PRICE/TRUST/TEXT/POPULARITY）"
             )
         return self
 

@@ -184,5 +184,19 @@ def pending_older_than(db: Session, cutoff: datetime) -> list[Order]:
     )
 
 
+def count_active_for_listing(db: Session, listing_id: int) -> int:
+    """该房源在途订单数（pending / confirmed），用于删除前的拦截。"""
+    return int(
+        db.execute(
+            select(func.count())
+            .select_from(Order)
+            .where(
+                Order.listing_id == listing_id,
+                Order.status.in_(("pending", "confirmed")),
+            )
+        ).scalar_one()
+    )
+
+
 def now_utc() -> datetime:
     return datetime.now(UTC)

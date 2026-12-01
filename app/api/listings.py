@@ -108,6 +108,13 @@ def patch_listing(
     return listing_service.patch_listing(db, user.id, listing_id, payload)  # type: ignore[attr-defined]
 
 
+@router.delete("/{listing_id}", status_code=_NO_CONTENT, summary="删除房源（软删除）")
+def delete_listing(db: DbDep, user: CurrentUser, listing_id: int) -> Response:
+    """商家本人或管理员可删；软删除只置 deleted_at，订单快照保留。"""
+    listing_service.delete_listing(db, listing_id, viewer=user)  # type: ignore[arg-type]
+    return Response(status_code=_NO_CONTENT)
+
+
 @router.patch("/{listing_id}/status", status_code=_NO_CONTENT, summary="上架 / 下架")
 def change_status(
     db: DbDep, user: CurrentUser, listing_id: int, payload: ListingStatusReq

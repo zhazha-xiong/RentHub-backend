@@ -110,6 +110,15 @@ def _completeness(listing: Listing) -> float:
     return filled / COMPLETENESS_FIELD_COUNT
 
 
+def _popularity(listing: Listing, cap: int | None = None) -> float:
+    """收藏热度：min(favorite_count, cap) / cap，封顶防止单条爆款压平整页。"""
+    limit = cap if cap is not None else settings.COMPOSITE_POPULARITY_CAP
+    if limit <= 0:
+        return 0.0
+    count = max(int(listing.favorite_count or 0), 0)
+    return min(count, limit) / limit
+
+
 def composite_scores(
     listings: list[Listing],
     verification: dict[int, str],
@@ -128,6 +137,7 @@ def composite_scores(
         settings.COMPOSITE_WEIGHT_PRICE,
         settings.COMPOSITE_WEIGHT_TRUST,
         settings.COMPOSITE_WEIGHT_TEXT,
+        settings.COMPOSITE_WEIGHT_POPULARITY,
     )
     scores: dict[int, float] = {}
     for item in listings:
@@ -139,6 +149,7 @@ def composite_scores(
             + weights[1] * _price_fit(item.rent, rent_min, rent_max)
             + weights[2] * trust
             + weights[3] * _completeness(item)
+            + weights[4] * _popularity(item)
         )
         scores[item.id] = round(score, SCORE_PRECISION)
     return scores
