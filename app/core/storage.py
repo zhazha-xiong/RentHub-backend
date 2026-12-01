@@ -101,6 +101,16 @@ def content_type(object_key: str) -> str:
     return guessed or "application/octet-stream"
 
 
+def count_objects(scope: str, owner_id: int) -> int:
+    """统计某人在某个分区下已落盘的文件数，用于数量上限校验。"""
+    if scope not in _ALLOWED_SCOPE:
+        raise ValueError(f"未知的存储分区：{scope}")
+    directory = media_root() / scope / str(owner_id)
+    if not directory.is_dir():
+        return 0
+    return sum(1 for path in directory.iterdir() if path.is_file() and path.suffix != ".part")
+
+
 def public_url(object_key: str | None) -> str | None:
     if not object_key:
         return None

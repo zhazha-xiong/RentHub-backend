@@ -36,7 +36,7 @@ class RegisterReq(_StrictModel):
     account: str = Field(min_length=4, max_length=20)
     password: str = Field(min_length=8, max_length=20)
     role: RegisterRole
-    nickname: str | None = Field(default=None, max_length=32)
+    nickname: str | None = Field(default=None, min_length=2, max_length=16)
 
     @field_validator("account")
     @classmethod
@@ -93,7 +93,7 @@ class RefreshResp(_StrictModel):
 
 
 class ProfileUpdateReq(_StrictModel):
-    nickname: str | None = Field(default=None, max_length=32)
+    nickname: str | None = Field(default=None, min_length=2, max_length=16)
     phone: str | None = Field(default=None, max_length=20)
     avatar_object_key: str | None = Field(default=None, max_length=255)
 

@@ -122,10 +122,14 @@ def decode_token(token: str, *, expected: TokenType) -> TokenPayload:
 
 
 def random_nickname() -> str:
-    """注册时未填昵称的随机名字，长度不超过 users.nickname 的 32。"""
-    adjectives = ["quiet", "sunny", "bright", "clever", "gentle", "brisk", "vivid", "lively"]
-    nouns = ["otter", "maple", "panda", "harbor", "cedar", "sparrow", "pebble", "willow"]
-    return f"{secrets.choice(adjectives)}_{secrets.choice(nouns)}_{secrets.randbelow(9000) + 1000}"
+    """注册时未填昵称的随机名字，长度落在 2–16 字之间。
+
+    `users.nickname` 为 varchar(16)，接口侧校验 2–16 字；
+    这里生成「形容词 + 名词 + 2 位数字」，最长 3 + 3 + 2 = 8 字，稳在限内。
+    """
+    adjectives = ["静", "暖", "明亮", "灵巧", "温和", "轻快"]
+    nouns = ["水獭", "枫叶", "熊猫", "港湾", "雪松", "云雀"]
+    return f"{secrets.choice(adjectives)}{secrets.choice(nouns)}{secrets.randbelow(90) + 10}"
 
 
 def signature_for_token(jti: str) -> str:

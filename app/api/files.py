@@ -13,6 +13,7 @@ from app.core.errors import AppError, ErrorCode
 from app.core.storage import (
     build_object_key,
     content_type,
+    count_objects,
     open_path,
     private_url,
     public_url,
@@ -24,6 +25,9 @@ router = APIRouter(prefix="/files", tags=["files"])
 
 _ALLOWED = {"image/jpeg": ".jpg", "image/png": ".png"}
 _UPLOAD_TYPES = {"listing_image": "listings", "qualification": "qualifications"}
+
+#: 资质材料每份最多 5 张（02 第 3.3 节）
+QUALIFICATION_FILE_LIMIT = 5
 
 
 @router.post("", response_model=UploadResp, summary="上传图片（仅商家）")
@@ -43,6 +47,17 @@ async def upload(
             "参数校验失败",
             {"fields": {"type": "只能是 listing_image 或 qualification"}},
         )
+
+    user_id = int(user.id)  # type: ignore[attr-defined]
+    # 资质材料有张数上限；房源图只受建表时的 12 张约束（写入房源时校验）
+    if type == "qualification":
+        existing = count_objects("qualifications", user_id)
+        if existing + 1 > QUALIFICATION_FILE_LIMIT:
+            raise AppError(
+                ErrorCode.UPLOAD_LIMIT,
+                f"资质材料最多 {QUALIFICATION_FILE_LIMIT} 张",
+                {"limit": QUALIFICATION_FILE_LIMIT, "existing": existing},
+            )
 
     content_type_raw = (file.content_type or "").lower()
     suffix = _ALLOWED.get(content_type_raw)

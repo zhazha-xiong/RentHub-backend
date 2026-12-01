@@ -170,13 +170,6 @@ class ListingWriteReq(_In):
             raise ValueError("区域编码不在字典内")
         return value
 
-    @field_validator("images")
-    @classmethod
-    def _image_limit(cls, value: list[str] | None) -> list[str] | None:
-        if value is not None and len(value) > 12:
-            raise ValueError("图片最多 12 张")
-        return value
-
     @model_validator(mode="after")
     def _floor_pair(self) -> ListingWriteReq:
         if (

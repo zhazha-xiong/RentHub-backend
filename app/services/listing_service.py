@@ -290,7 +290,7 @@ def create_listing(db: Session, merchant_id: int, payload: ListingWriteReq) -> L
 
     images = payload.images or []
     if len(images) > 12:
-        raise AppError(ErrorCode.LISTING_IMAGE_LIMIT, "图片最多 12 张")
+        raise AppError(ErrorCode.UPLOAD_LIMIT, "图片最多 12 张")
 
     data = _write_fields(payload)
     listing = listing_repo.create(db, merchant_id, data)
@@ -318,7 +318,7 @@ def update_listing(
 
     images = payload.images
     if images is not None and len(images) > 12:
-        raise AppError(ErrorCode.LISTING_IMAGE_LIMIT, "图片最多 12 张")
+        raise AppError(ErrorCode.UPLOAD_LIMIT, "图片最多 12 张")
 
     if listing.status in _MEDIA_ONLY_STATUS:
         if payload.description is not None:
@@ -363,7 +363,7 @@ def patch_listing(
             )
 
     if payload.images is not None and len(payload.images) > 12:
-        raise AppError(ErrorCode.LISTING_IMAGE_LIMIT, "图片最多 12 张")
+        raise AppError(ErrorCode.UPLOAD_LIMIT, "图片最多 12 张")
 
     if payload.region_code is not None:
         from app.constants.dicts import REGION_NAME_BY_CODE

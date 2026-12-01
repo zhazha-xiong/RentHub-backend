@@ -64,4 +64,4 @@ def test_thirteenth_image_rejected_by_listing_write(
         json=listing_payload(images=[*keys, keys[0]]),
     )
     assert too_many.status_code == 422
-    assert too_many.json()["code"] == "VALIDATION_ERROR"
+    assert too_many.json()["code"] == "UPLOAD_LIMIT"

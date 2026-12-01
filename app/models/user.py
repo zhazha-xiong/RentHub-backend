@@ -17,7 +17,7 @@ class User(Base):
     account: Mapped[str] = mapped_column(String(20), nullable=False)
     password_hash: Mapped[str] = mapped_column(Text, nullable=False)
     role: Mapped[str] = mapped_column(String(16), nullable=False)
-    nickname: Mapped[str] = mapped_column(String(32), nullable=False)
+    nickname: Mapped[str] = mapped_column(String(16), nullable=False)
     avatar_object_key: Mapped[str | None] = mapped_column(String(255))
     real_name: Mapped[str | None] = mapped_column(String(32))
     real_name_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
