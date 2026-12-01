@@ -256,3 +256,37 @@ __all__ = [
     "soft_delete",
     "update_fields",
 ]
+
+
+# ------------------------------------------------------------------ 状态条件更新
+
+def _touch() -> dict[str, object]:
+    return {"updated_at": datetime.now(UTC)}
+
+
+def _update_status(db: Session, listing_id: int, from_status: str, to_status: str) -> bool:
+    result = db.execute(
+        update(Listing)
+        .where(
+            Listing.id == listing_id,
+            Listing.status == from_status,
+            Listing.deleted_at.is_(None),
+        )
+        .values(status=to_status, **_touch())
+    )
+    return bool(result.rowcount)
+
+
+def lock_listing(db: Session, listing_id: int) -> bool:
+    """online → locked，返回是否抢到。"""
+    return _update_status(db, listing_id, "online", "locked")
+
+
+def rent_listing(db: Session, listing_id: int) -> bool:
+    """locked → rented（订单接单）。"""
+    return _update_status(db, listing_id, "locked", "rented")
+
+
+def unlock_listing(db: Session, listing_id: int) -> bool:
+    """locked → online（订单关闭释放房源）。"""
+    return _update_status(db, listing_id, "locked", "online")

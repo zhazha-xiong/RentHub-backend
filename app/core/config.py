@@ -36,8 +36,8 @@ class Settings(BaseSettings):
     # --- 可选：登录锁定 ---
     LOGIN_MAX_FAIL: int = 5
     LOGIN_LOCK_SECONDS: int = 900
-    # 锁定口径：immediately=第 N 次错误当场 423（02 口径）；
-    #           next_attempt=前 N 次 401、第 N+1 次起 423（01/03 口径）
+    # 锁定口径已定版（02 / 01 / 03 三处一致）：第 LOGIN_MAX_FAIL 次错密当场 423、不签发令牌。
+    # 保留该开关只为兼容历史配置，默认值即最终口径；next_attempt 已废弃，不建议使用。
     LOGIN_LOCK_AFTER: Literal["immediately", "next_attempt"] = "immediately"
 
     # --- 可选：金额 ---

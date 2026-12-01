@@ -138,7 +138,11 @@ def test_login_locks_after_five_failures(client, make_user, redis_clean) -> None
         url, json={"account": "lockme01", "password": "Wrong1234", "role": "tenant"}
     )
     assert fifth.status_code == 423
-    assert fifth.json()["code"] == "AUTH_LOCKED"
+    body = fifth.json()
+    assert body["code"] == "AUTH_LOCKED"
+    # 03 用例：第 5 次当场 423，且不签发令牌
+    assert "access_token" not in body
+    assert "refresh_token" not in body
 
 
 def test_locked_account_rejects_correct_password(client, make_user, redis_clean) -> None:
