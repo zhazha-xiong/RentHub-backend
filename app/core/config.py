@@ -9,7 +9,7 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -74,6 +74,22 @@ class Settings(BaseSettings):
     def ai_enabled(self) -> bool:
         return bool(self.LLM_BASE_URL and self.LLM_API_KEY and self.LLM_MODEL)
 
+    @model_validator(mode="after")
+    def _composite_weights_sum_to_one(self) -> Settings:
+        """综合排序四项权重之和必须为 1，否则得分不可比、排序口径会漂移。"""
+        total = (
+            self.COMPOSITE_WEIGHT_FRESH
+            + self.COMPOSITE_WEIGHT_PRICE
+            + self.COMPOSITE_WEIGHT_TRUST
+            + self.COMPOSITE_WEIGHT_TEXT
+        )
+        if abs(total - 1.0) > 1e-6:
+            raise ValueError(
+                "COMPOSITE_WEIGHT_* 四项之和必须为 1，当前为 "
+                f"{total:.6f}（FRESH/PRICE/TRUST/TEXT）"
+            )
+        return self
+
     @field_validator("JWT_SECRET", "MEDIA_SIGN_SECRET")
     @classmethod
     def _secret_long_enough(cls, value: str) -> str:
@@ -81,14 +97,13 @@ class Settings(BaseSettings):
             raise ValueError("密钥长度至少 16 字符")
         return value
 
-    @field_validator("JWT_SECRET")
-    @classmethod
-    def _secrets_must_differ(cls, value: str, info) -> str:
-        # MEDIA_SIGN_SECRET 与 JWT_SECRET 必须分开，否则一处泄露两处失守
-        other = info.data.get("MEDIA_SIGN_SECRET")
-        if other is not None and other == value:
+    @model_validator(mode="after")
+    def _secrets_must_differ(self) -> Settings:
+        # MEDIA_SIGN_SECRET 与 JWT_SECRET 必须分开，否则一处泄露两处失守。
+        # 放在模型级校验里，字段声明顺序变化也不会让这条失效。
+        if self.JWT_SECRET == self.MEDIA_SIGN_SECRET:
             raise ValueError("MEDIA_SIGN_SECRET 不能与 JWT_SECRET 相同")
-        return value
+        return self
 
 
 def missing_required(exc: Exception) -> list[str]:

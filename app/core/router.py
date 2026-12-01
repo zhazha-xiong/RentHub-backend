@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from app.api import auth, health
+from app.api import auth, health, listings
 
 api_router = APIRouter()
 api_router.include_router(health.router)
@@ -12,4 +12,7 @@ api_router.include_router(health.router)
 v1 = APIRouter(prefix="/api/v1")
 v1.include_router(auth.router)
 v1.include_router(auth.users_router)
+v1.include_router(listings.meta_router)
+v1.include_router(listings.router)
+v1.include_router(listings.favorites_router)
 api_router.include_router(v1)

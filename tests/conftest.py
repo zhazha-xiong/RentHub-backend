@@ -188,3 +188,80 @@ def login(client):
         return {"Authorization": f"Bearer {resp.json()['access_token']}"}
 
     return _login
+
+
+# ------------------------------------------------------------------ M2 起：房源的常用角色与数据
+
+
+@pytest.fixture()
+def merchant(make_user):
+    return make_user("merchant")
+
+
+@pytest.fixture()
+def tenant(make_user):
+    return make_user("tenant")
+
+
+@pytest.fixture()
+def admin(make_user):
+    return make_user("admin")
+
+
+def _headers_for(client, user) -> dict[str, str]:
+    resp = client.post(
+        "/api/v1/auth/login",
+        json={"account": user.account, "password": "Passw0rd123", "role": user.role},
+    )
+    assert resp.status_code == 200, resp.text
+    return {"Authorization": f"Bearer {resp.json()['access_token']}"}
+
+
+@pytest.fixture()
+def merchant_headers(client, merchant, redis_ready) -> dict[str, str]:
+    return _headers_for(client, merchant)
+
+
+@pytest.fixture()
+def other_merchant(make_user):
+    return make_user("merchant")
+
+
+@pytest.fixture()
+def other_merchant_headers(client, other_merchant, redis_ready) -> dict[str, str]:
+    return _headers_for(client, other_merchant)
+
+
+@pytest.fixture()
+def tenant_headers(client, tenant, redis_ready) -> dict[str, str]:
+    return _headers_for(client, tenant)
+
+
+@pytest.fixture()
+def admin_headers(client, admin, redis_ready) -> dict[str, str]:
+    return _headers_for(client, admin)
+
+
+@pytest.fixture()
+def published(db_session, merchant):
+    """一套已上架的房源。"""
+    from tests.factories import make_listing
+
+    return make_listing(db_session, merchant.id, status="online")
+
+
+@pytest.fixture()
+def locked_listing(db_session, merchant):
+    from tests.factories import make_listing
+
+    return make_listing(db_session, merchant.id, status="locked")
+
+
+@pytest.fixture()
+def all_status_listings(db_session, merchant):
+    from tests.factories import make_listing
+
+    return {
+        status: make_listing(db_session, merchant.id, status=status, title=f"{status} 房源")
+        for status in ("draft", "online", "locked", "rented", "offline")
+    }

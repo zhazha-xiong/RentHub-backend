@@ -57,8 +57,38 @@ def current_user(payload: PayloadDep, db: DbDep):
 CurrentUser = Annotated[object, Depends(current_user)]
 
 
+def optional_user(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
+    db: DbDep,
+):
+    """匿名可访问的接口用它：带有效令牌返回用户，不带或无效返回 None。
+
+    令牌坏了不抛 401——列表与详情对匿名开放，坏令牌按匿名处理即可，
+    否则一个过期令牌会让公开页面整页打不开。
+    """
+    if credentials is None or not credentials.credentials:
+        return None
+    try:
+        payload = decode_token(credentials.credentials, expected="access")
+    except AppError:
+        return None
+    if cache_exists(signature_for_token(payload.jti)):
+        return None
+
+    from app.repositories.user_repo import get_by_id
+
+    user = get_by_id(db, payload.sub)
+    if user is None or user.status == "disabled" or user.token_version != payload.tv:
+        return None
+    bind_user_id(user.id)
+    return user
+
+
+OptionalUser = Annotated[object | None, Depends(optional_user)]
+
+
 def require_role(*roles: str) -> Callable[..., object]:
-    """角色依赖工厂。角色不符统一 403 AUTH_FORBIDDEN。"""
+    """角色依赖工厂：角色不符统一 403 AUTH_FORBIDDEN。"""
 
     def _checker(user: CurrentUser) -> object:
         if user.role not in roles:  # type: ignore[attr-defined]
