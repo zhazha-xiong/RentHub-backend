@@ -13,6 +13,35 @@ pytestmark = [pytest.mark.db, pytest.mark.redis]
 PASSWORD = "Passw0rd123"
 
 
+def test_disabled_account_login_returns_403(
+    client, db_session, merchant, merchant_headers, admin_headers
+) -> None:
+    """禁用后用正确密码登录返回 403 AUTH_ACCOUNT_DISABLED。"""
+    client.post(f"/api/v1/admin/users/{merchant.id}/disable", headers=admin_headers)
+
+    resp = client.post(
+        "/api/v1/auth/login",
+        json={"account": merchant.account, "password": PASSWORD, "role": "merchant"},
+    )
+    assert resp.status_code == 403
+    assert resp.json()["code"] == "AUTH_ACCOUNT_DISABLED"
+
+
+def test_enabled_account_can_login_with_status_active(
+    client, db_session, merchant, merchant_headers, admin_headers
+) -> None:
+    """恢复后能登录，status=active。"""
+    client.post(f"/api/v1/admin/users/{merchant.id}/disable", headers=admin_headers)
+    client.post(f"/api/v1/admin/users/{merchant.id}/enable", headers=admin_headers)
+
+    resp = client.post(
+        "/api/v1/auth/login",
+        json={"account": merchant.account, "password": PASSWORD, "role": "merchant"},
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["user"]["status"] == "active"
+
+
 def test_disabled_account_token_returns_403_not_401(
     client, db_session, merchant, merchant_headers, admin_headers
 ) -> None:

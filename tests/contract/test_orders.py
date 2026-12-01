@@ -231,6 +231,37 @@ def test_price_change_after_order_keeps_amount(
 # ------------------------------------------------------------------ 状态机
 
 
+def test_cancel_then_pay_returns_409(
+    client, db_session, merchant, tenant_headers
+) -> None:
+    """取消 → 房源回 online → 再次支付返回 PAYMENT_NOT_ALLOWED。"""
+    listing = make_listing(db_session, merchant.id, status="online", title="取消后支付")
+    order = client.post(
+        "/api/v1/orders",
+        headers=tenant_headers,
+        json={"listing_id": listing.id, **order_payload()},
+    ).json()
+
+    cancelled = client.post(f"/api/v1/orders/{order['id']}/cancel", headers=tenant_headers)
+    assert cancelled.json()["status"] == "cancelled"
+
+    db_session.refresh(listing)
+    assert listing.status == "online"
+
+    listed = [
+        item["id"]
+        for item in client.get("/api/v1/listings", params={"limit": 50}).json()["items"]
+    ]
+    assert listing.id in listed
+
+    pay = client.post(
+        f"/api/v1/orders/{order['id']}/pay",
+        headers={**tenant_headers, "Idempotency-Key": "after-cancel-409"},
+    )
+    assert pay.status_code == 409
+    assert pay.json()["code"] == "PAYMENT_NOT_ALLOWED"
+
+
 def test_confirm_moves_to_confirmed_and_rents_listing(
     client, db_session, tenant, merchant, merchant_headers, tenant_headers
 ) -> None:
