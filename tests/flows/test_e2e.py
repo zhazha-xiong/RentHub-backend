@@ -391,6 +391,59 @@ def test_e2e05_overdue_order_cleanup(client, db_session) -> None:
     assert any(item.title == "订单已超时取消" for item in notices)
 
 
+# ------------------------------------------------------------------ E2E-07
+
+
+def test_e2e07_copy_candidate_applied_to_listing(client, db_session, monkeypatch) -> None:
+    """AI 生成候选 → 商家选一条 → 房源标题更新为该条。
+
+    后端侧的可验证链路：`POST /ai/copy` 拿候选，
+    选中后随 `PATCH /listings/{id}` 一起提交，最后读详情确认已生效。
+    """
+    from app.services import ai_client
+
+    admin = _admin_headers(client, db_session)
+    merchant_headers = _register_login(client, "e2emch07", "merchant")
+    merchant_id = client.get("/api/v1/auth/me", headers=merchant_headers).json()["id"]
+    _submit_qualification(client, merchant_headers)
+    _approve_merchant(client, db_session, merchant_id, admin)
+
+    created = client.post(
+        "/api/v1/listings",
+        headers=merchant_headers,
+        json=listing_payload(title="待改标题", community="星海人家", rooms=2),
+    ).json()
+    listing_id = created["id"]
+
+    def _fake_complete(_messages):
+        # 三条候选都只引用已填字段（小区已填），因此都 valid
+        return "星海人家精装两室\n\n沙河口两室整租\n\n采光通透两室好房"
+
+    monkeypatch.setattr(ai_client, "complete", _fake_complete)
+
+    resp = client.post(
+        "/api/v1/ai/copy",
+        headers=merchant_headers,
+        json={"listing_id": listing_id, "field": "title"},
+    )
+    assert resp.status_code == 200, resp.text
+    candidates = resp.json()["candidates"]
+    assert len(candidates) == 3
+    valid = [item for item in candidates if item["valid"]]
+    assert valid, "至少应有一条可用的候选"
+
+    chosen = valid[0]["text"]
+    applied = client.patch(
+        f"/api/v1/listings/{listing_id}",
+        headers=merchant_headers,
+        json={"title": chosen},
+    )
+    assert applied.status_code == 200, applied.text
+
+    detail = client.get(f"/api/v1/listings/{listing_id}", headers=merchant_headers).json()
+    assert detail["title"] == chosen
+
+
 # ------------------------------------------------------------------ E2E-06
 
 
