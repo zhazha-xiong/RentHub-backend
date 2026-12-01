@@ -7,10 +7,12 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Any
 
 from fastapi import FastAPI
 
 from app.core.config import settings
+from app.core.openapi_examples import apply_to as apply_examples
 from app.core.responses import TraceMiddleware, configure_logging, install_exception_handlers
 from app.core.router import api_router
 from app.core.scheduler import shutdown as stop_scheduler
@@ -40,6 +42,16 @@ def create_app() -> FastAPI:
     app.add_middleware(TraceMiddleware)
     install_exception_handlers(app)
     app.include_router(api_router)
+
+    # OpenAPI 示例：pydantic 在类定义时就固化了 schema，只能在生成后注入
+    original_openapi = app.openapi
+
+    def openapi_with_examples() -> dict[str, Any]:
+        spec = original_openapi()
+        apply_examples(spec)
+        return spec
+
+    app.openapi = openapi_with_examples  # type: ignore[method-assign]
     return app
 
 
