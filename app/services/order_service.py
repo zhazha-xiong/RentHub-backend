@@ -340,6 +340,7 @@ def _write_refund_if_paid(db: Session, order: Order) -> None:
         trade_no=f"RF{order.order_no}-{paid.id}",
         parent_payment_id=paid.id,
     )
+    notification_hook.on_refund_issued(db, order, paid.amount)
 
 
 def confirm_order(db: Session, order_id: int, merchant_id: int) -> OrderDetail:

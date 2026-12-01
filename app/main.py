@@ -10,14 +10,21 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from app.core.config import settings
 from app.core.responses import TraceMiddleware, configure_logging, install_exception_handlers
 from app.core.router import api_router
+from app.core.scheduler import shutdown as stop_scheduler
+from app.core.scheduler import start as start_scheduler
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     configure_logging()
+    # 定时任务跑在进程内（01 号文档：单进程 uvicorn）；测试环境不启动
+    if settings.ENV != "test":
+        start_scheduler()
     yield
+    stop_scheduler()
 
 
 def create_app() -> FastAPI:
