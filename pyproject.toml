@@ -1,0 +1,71 @@
+[project]
+name = "renthub-backend"
+version = "0.1.0"
+description = "RentHub 智能房屋租赁平台后端"
+requires-python = ">=3.11,<3.12"
+dependencies = [
+  "fastapi==0.115.12",
+  "uvicorn[standard]==0.34.0",
+  "sqlalchemy==2.0.36",
+  "psycopg[binary]==3.2.3",
+  "alembic==1.13.3",
+  "pydantic==2.10.4",
+  "pydantic-settings==2.7.1",
+  "python-multipart==0.0.20",
+  "redis==5.2.1",
+  "argon2-cffi==23.1.0",
+  "pyjwt==2.10.1",
+  "apscheduler==3.11.0",
+  "httpx==0.28.1",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest==8.3.4",
+  "ruff==0.8.6",
+  "mypy==1.14.1",
+  "types-requests",
+]
+
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["app*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q --strict-markers --ignore=tests/contract --ignore=tests/flows --ignore=tests/jobs"
+markers = [
+  "db: 需要真实 PostgreSQL 的用例（本地跳过，服务器上跑）",
+  "redis: 需要真实 Redis 的用例（本地跳过，服务器上跑）",
+  "unit: 纯单元测试，本地可跑",
+]
+filterwarnings = ["error::DeprecationWarning:app.*"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["app", "tests"]
+
+[tool.ruff.lint]
+select = [
+  "E", "F", "W", "I", "N", "UP", "B", "C4", "SIM", "RUF",
+]
+ignore = [
+  "B008",   # FastAPI 依赖注入惯用写法
+  "RUF001", "RUF002", "RUF003",  # 中文全角标点在注释与字符串里是刻意的
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["N806"]
+
+[tool.mypy]
+python_version = "3.11"
+warn_unused_ignores = true
+warn_redundant_casts = true
+check_untyped_defs = true
+ignore_missing_imports = true
+plugins = ["pydantic.mypy"]
+exclude = ["alembic/"]
