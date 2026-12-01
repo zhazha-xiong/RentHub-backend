@@ -193,8 +193,34 @@ def login(client):
 # ------------------------------------------------------------------ M2 起：房源的常用角色与数据
 
 
+def grant_approved(db, user_id: int) -> None:
+    """直接给商家落一条 approved 资质，供不关心审核流程的用例造前置状态。"""
+    from app.models.qualification import MerchantQualification
+
+    record = MerchantQualification(
+        user_id=user_id,
+        legal_name="测试主体名称",
+        status="approved",
+    )
+    db.add(record)
+    db.flush()
+
+
 @pytest.fixture()
-def merchant(make_user):
+def merchant(make_user, db_session):
+    """默认商家：资质已通过。
+
+    房源新建、上架、接单都过资质闸门，绝大多数用例需要一个能正常经营的商家；
+    要测未审资质的异常路径请用 `unverified_merchant`。
+    """
+    user = make_user("merchant")
+    grant_approved(db_session, user.id)
+    return user
+
+
+@pytest.fixture()
+def unverified_merchant(make_user):
+    """未提交资质的商家，用于资质闸门的拒绝路径。"""
     return make_user("merchant")
 
 
@@ -223,8 +249,17 @@ def merchant_headers(client, merchant, redis_ready) -> dict[str, str]:
 
 
 @pytest.fixture()
-def other_merchant(make_user):
-    return make_user("merchant")
+def unverified_headers(client, unverified_merchant, redis_ready) -> dict[str, str]:
+    """未提交资质的商家令牌。"""
+    return _headers_for(client, unverified_merchant)
+
+
+@pytest.fixture()
+def other_merchant(make_user, db_session):
+    """另一家已通过资质的商家，用于跨商家越权测试。"""
+    user = make_user("merchant")
+    grant_approved(db_session, user.id)
+    return user
 
 
 @pytest.fixture()
