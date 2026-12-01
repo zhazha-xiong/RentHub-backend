@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from app.api import admin, auth, files, health, listings, orders, qualification
+from app.api import admin, ai, auth, files, health, listings, orders, qualification
 
 api_router = APIRouter()
 api_router.include_router(health.router)
@@ -20,4 +20,5 @@ v1.include_router(orders.router)
 v1.include_router(admin.router)
 v1.include_router(qualification.merchant_router)
 v1.include_router(qualification.admin_qual_router)
+v1.include_router(ai.router)
 api_router.include_router(v1)
