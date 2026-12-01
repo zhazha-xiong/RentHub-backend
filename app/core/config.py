@@ -124,7 +124,7 @@ def missing_required(exc: Exception) -> list[str]:
 @lru_cache
 def get_settings() -> Settings:
     try:
-        return Settings()  # type: ignore[call-arg]
+        return Settings()
     except Exception as exc:
         names = missing_required(exc)
         if names:

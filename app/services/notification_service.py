@@ -43,7 +43,7 @@ def _iso(value: datetime | None) -> str:
 def _to_item(row: Any) -> NotificationItem:
     return NotificationItem(
         id=row.id,
-        type=row.type,  # type: ignore[arg-type]
+        type=row.type,
         title=row.title,
         body=row.body,
         target_type=row.target_type,

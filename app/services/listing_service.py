@@ -191,7 +191,7 @@ def to_detail(db: Session, listing: Listing) -> ListingDetail:
             orientation=listing.orientation,
             decoration=listing.decoration,
             house_type=listing.house_type,
-            rent_type=listing.rent_type,  # type: ignore[arg-type]
+            rent_type=listing.rent_type,
             available_date=listing.available_date.isoformat(),
             min_lease_months=listing.min_lease_months,
         ),
@@ -208,7 +208,7 @@ def to_detail(db: Session, listing: Listing) -> ListingDetail:
             listing_count=listing_count,
             verified=verification.get(listing.merchant_id) == "approved",
         ),
-        status=listing.status,  # type: ignore[arg-type]
+        status=listing.status,
     )
 
 

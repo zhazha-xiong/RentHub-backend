@@ -12,7 +12,7 @@ import logging
 import sys
 import time
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from contextvars import ContextVar
 from typing import Any
 
@@ -122,7 +122,7 @@ class TraceMiddleware(BaseHTTPMiddleware):
             _trace_id.reset(token)
 
 
-def _flatten_errors(errors: list[dict[str, Any]]) -> dict[str, str]:
+def _flatten_errors(errors: Sequence[Any]) -> dict[str, str]:
     """把 pydantic 的校验错误摊平成 {字段名: 原因}，供前端高亮字段。"""
     details: dict[str, str] = {}
     for err in errors:

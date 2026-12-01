@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import UTC, date, datetime
 from decimal import Decimal
 
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
 from app.models.listing import Favorite, Listing, ListingImage
@@ -117,7 +117,7 @@ def offline_all_online(db: Session, merchant_id: int) -> int:
 
 def replace_images(db: Session, listing_id: int, object_keys: list[str]) -> None:
     """整体覆盖图集，第一张为封面。"""
-    db.execute(ListingImage.__table__.delete().where(ListingImage.listing_id == listing_id))
+    db.execute(delete(ListingImage).where(ListingImage.listing_id == listing_id))
     for index, key in enumerate(object_keys):
         db.add(
             ListingImage(

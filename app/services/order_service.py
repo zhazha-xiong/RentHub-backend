@@ -76,7 +76,7 @@ def to_out(order: Order) -> OrderOut:
     return OrderOut(
         id=order.id,
         order_no=order.order_no,
-        status=order.status,  # type: ignore[arg-type]
+        status=order.status,
         listing_id=order.listing_id,
         snapshot=order.snapshot,
         rent=order.rent,
@@ -93,7 +93,7 @@ def payment_out(payment) -> PaymentOut:
     return PaymentOut(
         id=payment.id,
         order_id=payment.order_id,
-        type=payment.type,  # type: ignore[arg-type]
+        type=payment.type,
         amount=payment.amount,
         trade_no=payment.trade_no,
         created_at=_iso(payment.created_at) or "",
@@ -134,8 +134,8 @@ def to_detail(db: Session, order: Order, viewer_id: int, viewer_role: str) -> Or
             name = "未知"
         logs.append(
             OrderLogOut(
-                from_status=log.from_status,  # type: ignore[arg-type]
-                to_status=log.to_status,  # type: ignore[arg-type]
+                from_status=log.from_status,
+                to_status=log.to_status,
                 operator_name=name,
                 reason=log.reason,
                 created_at=_iso(log.created_at) or "",

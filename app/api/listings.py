@@ -71,14 +71,14 @@ def list_mine(
     cursor: str | None = None,
 ) -> ListingPage:
     _require_merchant(user)
-    return listing_service.list_own(db, user.id, limit=limit, cursor=cursor)  # type: ignore[attr-defined]
+    return listing_service.list_own(db, user.id, limit=limit, cursor=cursor)
 
 
 @router.get("/{listing_id}", response_model=ListingDetail, summary="房源详情")
 def get_listing(db: DbDep, listing_id: int, viewer: OptionalUser = None) -> ListingDetail:
     if viewer is None:
         return listing_service.get_detail(db, listing_id, None, None)
-    return listing_service.get_detail(db, listing_id, viewer.id, viewer.role)  # type: ignore[attr-defined]
+    return listing_service.get_detail(db, listing_id, viewer.id, viewer.role)
 
 
 @router.post(
@@ -89,7 +89,7 @@ def get_listing(db: DbDep, listing_id: int, viewer: OptionalUser = None) -> List
 )
 def create_listing(db: DbDep, user: CurrentUser, payload: ListingWriteReq) -> ListingDetail:
     _require_merchant(user)
-    return listing_service.create_listing(db, user.id, payload)  # type: ignore[attr-defined]
+    return listing_service.create_listing(db, user.id, payload)
 
 
 @router.put("/{listing_id}", response_model=ListingDetail, summary="整体更新房源")
@@ -97,7 +97,7 @@ def update_listing(
     db: DbDep, user: CurrentUser, listing_id: int, payload: ListingWriteReq
 ) -> ListingDetail:
     _require_merchant(user)
-    return listing_service.update_listing(db, user.id, listing_id, payload)  # type: ignore[attr-defined]
+    return listing_service.update_listing(db, user.id, listing_id, payload)
 
 
 @router.patch("/{listing_id}", response_model=ListingDetail, summary="局部更新房源")
@@ -105,13 +105,13 @@ def patch_listing(
     db: DbDep, user: CurrentUser, listing_id: int, payload: ListingPatchReq
 ) -> ListingDetail:
     _require_merchant(user)
-    return listing_service.patch_listing(db, user.id, listing_id, payload)  # type: ignore[attr-defined]
+    return listing_service.patch_listing(db, user.id, listing_id, payload)
 
 
 @router.delete("/{listing_id}", status_code=_NO_CONTENT, summary="删除房源（软删除）")
 def delete_listing(db: DbDep, user: CurrentUser, listing_id: int) -> Response:
     """商家本人或管理员可删；软删除只置 deleted_at，订单快照保留。"""
-    listing_service.delete_listing(db, listing_id, viewer=user)  # type: ignore[arg-type]
+    listing_service.delete_listing(db, listing_id, viewer=user)
     return Response(status_code=_NO_CONTENT)
 
 
@@ -120,24 +120,24 @@ def change_status(
     db: DbDep, user: CurrentUser, listing_id: int, payload: ListingStatusReq
 ) -> Response:
     _require_merchant(user)
-    listing_service.change_status(db, user.id, listing_id, payload.status)  # type: ignore[attr-defined]
+    listing_service.change_status(db, user.id, listing_id, payload.status)
     return Response(status_code=_NO_CONTENT)
 
 
 @favorites_router.get("", response_model=ListingPage, summary="我的收藏")
 def list_favorites(db: DbDep, user: CurrentUser) -> ListingPage:
-    return listing_service.list_favorites(db, user.id)  # type: ignore[attr-defined]
+    return listing_service.list_favorites(db, user.id)
 
 
 @favorites_router.post("/{listing_id}", status_code=_NO_CONTENT, summary="收藏（幂等）")
 def add_favorite(db: DbDep, user: CurrentUser, listing_id: int) -> Response:
-    listing_service.add_favorite(db, user.id, listing_id)  # type: ignore[attr-defined]
+    listing_service.add_favorite(db, user.id, listing_id)
     return Response(status_code=_NO_CONTENT)
 
 
 @favorites_router.delete("/{listing_id}", status_code=_NO_CONTENT, summary="取消收藏（幂等）")
 def remove_favorite(db: DbDep, user: CurrentUser, listing_id: int) -> Response:
-    listing_service.remove_favorite(db, user.id, listing_id)  # type: ignore[attr-defined]
+    listing_service.remove_favorite(db, user.id, listing_id)
     return Response(status_code=_NO_CONTENT)
 
 

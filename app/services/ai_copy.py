@@ -195,11 +195,13 @@ def _violations(text: str, draft: CopyDraft) -> list[str]:
 
 
 def generate(db, merchant_id: int, payload: CopyReq) -> CopyResp:
+    draft: CopyDraft | None
     if payload.listing_id is not None:
         draft = _draft_from_listing(db, payload.listing_id)
     else:
         draft = payload.draft
-    assert draft is not None
+    if draft is None:
+        raise AppError(ErrorCode.VALIDATION_ERROR, "缺少房源信息")
 
     # 面积是报价与文案的核心事实，缺它不请求模型（03 的用例要求 422）
     if draft.area is None:

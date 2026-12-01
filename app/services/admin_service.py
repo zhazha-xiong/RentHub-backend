@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import AppError, ErrorCode
 from app.repositories import listing_repo, user_repo
-from app.schemas.admin import AdminListingPage
+from app.schemas.admin import AdminListingItem, AdminListingPage
 from app.services import notification_hook
 from app.services.search_service import SortKey
 
@@ -104,25 +104,25 @@ def list_listings(
         tail = rows[-1]
         next_cursor = SortKey(primary=tail.updated_at.isoformat(), id=tail.id).encode()
 
-    return {
-        "items": [
-            {
-                "id": item.id,
-                "title": item.title,
-                "status": item.status,
-                "merchant_id": item.merchant_id,
-                "rent": item.rent,
-                "region_code": item.region_code,
-                "updated_at": (
+    return AdminListingPage(
+        items=[
+            AdminListingItem(
+                id=item.id,
+                title=item.title,
+                status=item.status,
+                merchant_id=item.merchant_id,
+                rent=item.rent,
+                region_code=item.region_code,
+                updated_at=(
                     item.updated_at.isoformat()
                     if isinstance(item.updated_at, datetime)
                     else str(item.updated_at)
                 ),
-            }
+            )
             for item in rows
         ],
-        "next_cursor": next_cursor,
-    }
+        next_cursor=next_cursor,
+    )
 
 
 def now_utc() -> datetime:

@@ -23,9 +23,9 @@ router = APIRouter(prefix="/ai", tags=["ai"])
 def chat(db: DbDep, user: CurrentUser, payload: ChatReq) -> StreamingResponse:
     # 建流前的错误必须在这里抛，才能返回 404；
     # 一旦 StreamingResponse 开始发送，业务异常就无法再转成状态码
-    ai_service.ensure_session(db, int(user.id), payload)  # type: ignore[attr-defined]
+    ai_service.ensure_session(db, int(user.id), payload)
     return StreamingResponse(
-        ai_service.stream(db, int(user.id), payload),  # type: ignore[attr-defined]
+        ai_service.stream(db, int(user.id), payload),
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache",
@@ -43,7 +43,7 @@ def chat(db: DbDep, user: CurrentUser, payload: ChatReq) -> StreamingResponse:
 def session_messages(
     db: DbDep, user: CurrentUser, session_id: int
 ) -> ChatMessagesPage:
-    items = ai_service.messages(db, session_id, int(user.id))  # type: ignore[attr-defined]
+    items = ai_service.messages(db, session_id, int(user.id))
     return ChatMessagesPage(items=items)
 
 
@@ -60,7 +60,7 @@ def price_reference(
 ) -> PriceResp:
     return ai_price.price_reference(
         db,
-        merchant_id=int(user.id),  # type: ignore[attr-defined]
+        merchant_id=int(user.id),
         listing_id=payload.listing_id,
         region_code=payload.region_code,
         rooms=payload.rooms,
@@ -76,4 +76,4 @@ def price_reference(
     dependencies=[Depends(require_role("merchant"))],
 )
 def copy_generate(db: DbDep, user: CurrentUser, payload: CopyReq) -> CopyResp:
-    return ai_copy.generate(db, int(user.id), payload)  # type: ignore[attr-defined]
+    return ai_copy.generate(db, int(user.id), payload)

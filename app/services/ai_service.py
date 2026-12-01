@@ -86,6 +86,7 @@ def ensure_session(db: Session, user_id: int, payload: ChatReq) -> None:
 
 
 def _resolve_session(db: Session, user_id: int, payload: ChatReq):
+    session: Any
     if payload.session_id is None:
         session = ai_repo.create_session(db, user_id, payload.scene, {})
         return session, {}

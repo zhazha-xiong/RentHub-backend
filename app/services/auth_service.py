@@ -51,10 +51,10 @@ def brief_of(db: Session, user: User) -> UserBrief:
     return UserBrief(
         id=user.id,
         account=user.account,
-        role=user.role,  # type: ignore[arg-type]
+        role=user.role,
         nickname=user.nickname,
         phone=user.phone,
-        status=user.status,  # type: ignore[arg-type]
+        status=user.status,
         qualification_status=qualification_status,
     )
 

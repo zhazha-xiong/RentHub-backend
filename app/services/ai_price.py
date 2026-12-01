@@ -115,7 +115,7 @@ def price_reference(
         source = CopyDraft(area=area, rooms=rooms, region_code=region_code)
 
     rent_type = rent_type or "whole"
-    bucket = area_bucket_for(area)  # type: ignore[arg-type]
+    bucket = area_bucket_for(area)
 
     # 1) 原口径
     exact = ai_repo.latest_stat(
@@ -129,7 +129,7 @@ def price_reference(
             sample_count=exact.sample_count,
             relaxed=False,
             relaxed_on=[],
-            peers=_peers_for(db, source, region_code, rooms),  # type: ignore[arg-type]
+            peers=_peers_for(db, source, region_code, rooms),
             note=_note([], exact.sample_count),
         )
 
@@ -159,7 +159,7 @@ def price_reference(
             sample_count=sample_count,
             relaxed=True,
             relaxed_on=relaxed_on,
-            peers=_peers_for(db, source, region_code, rooms),  # type: ignore[arg-type]
+            peers=_peers_for(db, source, region_code, rooms),
             note=f"该区域暂无足够样本（原始 {sample_count} 条），已放宽到同区域全户型统计。",
         )
 
@@ -171,7 +171,7 @@ def price_reference(
         sample_count=sample_count,
         relaxed=True,
         relaxed_on=relaxed_on,
-        peers=_peers_for(db, source, region_code, rooms),  # type: ignore[arg-type]
+        peers=_peers_for(db, source, region_code, rooms),
         note=_note(relaxed_on, sample_count),
     )
 

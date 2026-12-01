@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 import json
-from typing import Any
+from typing import Any, cast
 
 import redis
 
@@ -58,7 +58,7 @@ def set_json(key: str, value: Any, ttl: int | None = None) -> None:
 
 
 def get_json(key: str) -> Any | None:
-    raw = get_client().get(key)
+    raw = cast(str | None, get_client().get(key))
     if raw is None:
         return None
     return json.loads(raw)
@@ -67,7 +67,7 @@ def get_json(key: str) -> Any | None:
 def delete(*keys: str) -> int:
     if not keys:
         return 0
-    return int(get_client().delete(*keys))
+    return int(cast(int, get_client().delete(*keys)))
 
 
 def exists(key: str) -> bool:
@@ -79,8 +79,8 @@ def set_with_ttl(key: str, value: str, ttl: int) -> None:
 
 
 def get(key: str) -> str | None:
-    return get_client().get(key)
+    return cast(str | None, get_client().get(key))
 
 
 def ttl(key: str) -> int:
-    return int(get_client().ttl(key))
+    return int(cast(int, get_client().ttl(key)))

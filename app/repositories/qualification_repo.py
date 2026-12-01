@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.models.qualification import (
@@ -76,7 +76,7 @@ def replace_files(
 ) -> None:
     """整体覆盖材料列表，按传入顺序置 sort。"""
     db.execute(
-        QualificationFile.__table__.delete().where(
+        delete(QualificationFile).where(
             QualificationFile.qualification_id == qualification_id
         )
     )

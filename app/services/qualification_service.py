@@ -59,7 +59,7 @@ def _files_out(db: Session, qualification_id: int, owner_id: int) -> list[Qualif
 def _reviews_out(db: Session, qualification_id: int) -> list[QualificationReviewOut]:
     return [
         QualificationReviewOut(
-            action=item.action,  # type: ignore[arg-type]
+            action=item.action,
             reason=item.reason,
             created_at=_iso(item.created_at) or "",
         )
@@ -88,7 +88,7 @@ def get_for_merchant(db: Session, user_id: int) -> QualificationResp:
         return _empty_resp(user_id)
     return QualificationResp(
         id=record.id,
-        status=record.status,  # type: ignore[arg-type]
+        status=record.status,
         legal_name=record.legal_name,
         shop_name=record.shop_name,
         files=_files_out(db, record.id, user_id),
@@ -257,7 +257,7 @@ def list_for_admin(
             AdminQualificationItem(
                 id=item.id,
                 user_id=item.user_id,
-                status=item.status,  # type: ignore[arg-type]
+                status=item.status,
                 legal_name=item.legal_name,
                 shop_name=item.shop_name,
                 submitted_at=_iso(item.submitted_at),

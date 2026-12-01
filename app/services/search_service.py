@@ -210,7 +210,7 @@ def base_query(filters: SearchFilters) -> Select[tuple[Listing]]:
     return stmt
 
 
-def verification_map(db: Session, merchant_ids: list[int]) -> dict[int, str]:
+def verification_map(db: Session, merchant_ids: list[int]) -> dict[int, Any]:
     """商家资质状态；M4 之前资质表不存在，统一返回 not_submitted。"""
     if not merchant_ids:
         return {}
@@ -300,12 +300,12 @@ def search(
     stmt = base_query(filters)
     total = count_matching(db, filters)
     if decoded is not None:
-        primary: Any = (
+        cursor_primary: Any = (
             _parse_datetime(decoded.primary)
             if sort == "latest"
             else int(decoded.primary)
         )
-        stmt = _apply_cursor(stmt, sort, SortKey(primary, decoded.id))
+        stmt = _apply_cursor(stmt, sort, SortKey(cursor_primary, decoded.id))
     stmt = _order_by(stmt, sort).limit(limit + 1)
     rows = list(db.execute(stmt).scalars())
 
@@ -313,10 +313,14 @@ def search(
     if len(rows) > limit:
         rows = rows[:limit]
         tail = rows[-1]
-        key = tail.published_at if sort == "latest" else tail.rent
-        if sort == "latest" and key is not None:
-            key = key.isoformat()
-        next_cursor = SortKey(primary=key if key is not None else "", id=tail.id).encode()
+        if sort == "latest":
+            published = tail.published_at
+            primary: float | int | str = (
+                published.isoformat() if published is not None else ""
+            )
+        else:
+            primary = tail.rent
+        next_cursor = SortKey(primary=primary, id=tail.id).encode()
 
     merchants = [item.merchant_id for item in rows]
     scores = composite_scores(

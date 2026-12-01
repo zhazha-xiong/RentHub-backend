@@ -48,7 +48,7 @@ async def upload(
             {"fields": {"type": "只能是 listing_image 或 qualification"}},
         )
 
-    user_id = int(user.id)  # type: ignore[attr-defined]
+    user_id = int(user.id)
     # 资质材料有张数上限；房源图只受建表时的 12 张约束（写入房源时校验）
     if type == "qualification":
         existing = count_objects("qualifications", user_id)
@@ -80,10 +80,10 @@ async def upload(
             ErrorCode.VALIDATION_ERROR, "参数校验失败", {"fields": {"file": "文件为空"}}
         )
 
-    object_key = build_object_key(scope, user.id, suffix)  # type: ignore[attr-defined]
+    object_key = build_object_key(scope, user.id, suffix)
     put(object_key, data)
 
-    url = public_url(object_key) if type == "listing_image" else private_url(object_key, user.id)  # type: ignore[attr-defined]
+    url = public_url(object_key) if type == "listing_image" else private_url(object_key, user.id)
     return UploadResp(object_key=object_key, url=url or "")
 
 

@@ -8,6 +8,7 @@ from fastapi import APIRouter, Header, Query
 
 from app.core.deps import CurrentUser, DbDep
 from app.core.errors import AppError, ErrorCode
+from app.models.user import User
 from app.schemas.order import (
     OrderCancelReq,
     OrderCreateReq,
@@ -21,23 +22,23 @@ from app.services import order_service
 router = APIRouter(prefix="/orders", tags=["orders"])
 
 
-def _role_of(user: object) -> str:
+def _role_of(user: User) -> str:
     role = getattr(user, "role", None)
     if role not in ("tenant", "merchant", "admin"):
         raise AppError(ErrorCode.AUTH_FORBIDDEN, "无权访问该资源")
     return str(role)
 
 
-def _require_tenant(user: object) -> int:
+def _require_tenant(user: User) -> int:
     if _role_of(user) != "tenant":
         raise AppError(ErrorCode.AUTH_FORBIDDEN, "该操作仅限租客")
-    return int(user.id)  # type: ignore[attr-defined]
+    return int(user.id)
 
 
-def _require_merchant(user: object) -> int:
+def _require_merchant(user: User) -> int:
     if _role_of(user) != "merchant":
         raise AppError(ErrorCode.AUTH_FORBIDDEN, "该操作仅限商家")
-    return int(user.id)  # type: ignore[attr-defined]
+    return int(user.id)
 
 
 @router.post("", response_model=OrderDetail, status_code=201, summary="下单（锁定房源与金额）")
@@ -56,7 +57,7 @@ def list_orders(
 ) -> OrderPage:
     return order_service.list_orders(
         db,
-        viewer_id=int(user.id),  # type: ignore[attr-defined]
+        viewer_id=int(user.id),
         viewer_role=_role_of(user),
         status=status,
         limit=limit,
@@ -69,7 +70,7 @@ def get_order(db: DbDep, user: CurrentUser, order_id: int) -> OrderDetail:
     return order_service.get_detail(
         db,
         order_id,
-        viewer_id=int(user.id),  # type: ignore[attr-defined]
+        viewer_id=int(user.id),
         viewer_role=_role_of(user),
     )
 
@@ -129,7 +130,7 @@ def list_payments(
     body = order_service.list_payments(
         db,
         order_id,
-        viewer_id=int(user.id),  # type: ignore[attr-defined]
+        viewer_id=int(user.id),
         viewer_role=_role_of(user),
         limit=limit,
         cursor=cursor,

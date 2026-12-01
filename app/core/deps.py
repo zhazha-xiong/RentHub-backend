@@ -18,6 +18,7 @@ from app.core.db import get_db
 from app.core.errors import AppError, ErrorCode
 from app.core.responses import bind_user_id
 from app.core.security import TokenPayload, decode_token, signature_for_token
+from app.models.user import User
 
 _bearer = HTTPBearer(auto_error=False, description="Bearer <access_token>")
 
@@ -40,7 +41,7 @@ TokenPayloadDep = PayloadDep
 DbDep = Annotated[Session, Depends(get_db)]
 
 
-def current_user(payload: PayloadDep, db: DbDep):
+def current_user(payload: PayloadDep, db: DbDep) -> User:
     from app.repositories.user_repo import get_by_id  # 局部导入，避免 core 反向依赖
 
     user = get_by_id(db, payload.sub)
@@ -54,7 +55,7 @@ def current_user(payload: PayloadDep, db: DbDep):
     return user
 
 
-CurrentUser = Annotated[object, Depends(current_user)]
+CurrentUser = Annotated[User, Depends(current_user)]
 
 
 def optional_user(
@@ -84,21 +85,21 @@ def optional_user(
     return user
 
 
-OptionalUser = Annotated[object | None, Depends(optional_user)]
+OptionalUser = Annotated[User | None, Depends(optional_user)]
 
 
-def require_role(*roles: str) -> Callable[..., object]:
+def require_role(*roles: str) -> Callable[..., User]:
     """角色依赖工厂：角色不符统一 403 AUTH_FORBIDDEN。"""
 
-    def _checker(user: CurrentUser) -> object:
-        if user.role not in roles:  # type: ignore[attr-defined]
+    def _checker(user: CurrentUser) -> User:
+        if user.role not in roles:
             raise AppError(ErrorCode.AUTH_FORBIDDEN, "无权访问该资源")
         return user
 
     return _checker
 
 
-def require_merchant(user: CurrentUser) -> object:
+def require_merchant(user: CurrentUser) -> User:
     """商家专属依赖：非商家一律 403。"""
     if getattr(user, "role", None) != "merchant":
         raise AppError(ErrorCode.AUTH_FORBIDDEN, "该操作仅限商家")
@@ -106,6 +107,6 @@ def require_merchant(user: CurrentUser) -> object:
 
 
 #: 管理员依赖别名，路由签名里直接写 `operator: AdminUser`
-AdminUser = Annotated[object, Depends(require_role("admin"))]
+AdminUser = Annotated[User, Depends(require_role("admin"))]
 #: 商家依赖别名
-MerchantUser = Annotated[object, Depends(require_merchant)]
+MerchantUser = Annotated[User, Depends(require_merchant)]

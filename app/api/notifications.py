@@ -23,7 +23,7 @@ def list_notifications(
 ) -> NotificationPage:
     return notification_service.list_notifications(
         db,
-        int(user.id),  # type: ignore[attr-defined]
+        int(user.id),
         is_read=is_read,
         limit=limit,
         cursor=cursor,
@@ -33,12 +33,12 @@ def list_notifications(
 @router.post("/{notification_id}/read", status_code=_NO_CONTENT, summary="标记单条已读")
 def mark_read(db: DbDep, user: CurrentUser, notification_id: int) -> Response:
     notification_service.mark_read(
-        db, notification_id, int(user.id)  # type: ignore[attr-defined]
+        db, notification_id, int(user.id)
     )
     return Response(status_code=_NO_CONTENT)
 
 
 @router.post("/read-all", status_code=_NO_CONTENT, summary="全部已读")
 def mark_all_read(db: DbDep, user: CurrentUser) -> Response:
-    notification_service.mark_all_read(db, int(user.id))  # type: ignore[attr-defined]
+    notification_service.mark_all_read(db, int(user.id))
     return Response(status_code=_NO_CONTENT)
