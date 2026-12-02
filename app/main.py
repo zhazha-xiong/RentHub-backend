@@ -10,6 +10,7 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
 from app.core.openapi_examples import apply_to as apply_examples
@@ -40,6 +41,19 @@ def create_app() -> FastAPI:
         openapi_url="/openapi.json",
     )
     app.add_middleware(TraceMiddleware)
+
+    # 联调期前端多为跨域访问（本地 5173 直连服务器），按白名单放行
+    origins = settings.cors_origin_list
+    if origins:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=origins,
+            allow_credentials=True,
+            allow_methods=["*"],
+            allow_headers=["*"],
+            expose_headers=["X-Trace-Id"],
+        )
+
     install_exception_handlers(app)
     app.include_router(api_router)
 

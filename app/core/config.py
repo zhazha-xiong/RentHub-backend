@@ -66,9 +66,18 @@ class Settings(BaseSettings):
     LLM_MODEL: str | None = None
     LLM_TIMEOUT_SECONDS: int = 8
 
+    # --- 可选：跨域 ---
+    # 逗号分隔的来源白名单，如 http://localhost:5173,http://127.0.0.1:5173
+    # 留空表示不放行任何跨域来源（生产走同域反代时不需要）
+    CORS_ORIGINS: str = ""
+
     # --- 可选：运行 ---
     ENV: Literal["local", "test", "prod"] = "local"
     LOG_LEVEL: str = "INFO"
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [item.strip() for item in self.CORS_ORIGINS.split(",") if item.strip()]
 
     @property
     def service_fee_rate(self) -> float:
