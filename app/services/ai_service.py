@@ -103,13 +103,18 @@ def _resolve_session(db: Session, user_id: int, payload: ChatReq):
 
 
 def _apply_option_choice(message: str, context: dict[str, Any]) -> tuple[dict[str, Any], bool]:
-    """用户在澄清选项里点了一条（形如 `region=210204:星海广场`）时直接采用。"""
+    """用户在澄清选项里点了一条（形如 `region=210204:星海广场` 或 `210204:星海广场`）时直接采用。"""
     text = message.strip()
-    if not text.startswith("region="):
-        return {}, False
-    value = text.split("=", 1)[1].strip()
-    code = value.split(":", 1)[0]
-    return {"region": code}, True
+    raw = text.split("=", 1)[1].strip() if text.startswith("region=") else text
+    code, _, sub = raw.partition(":")
+    from app.constants.dicts import REGION_NAME_BY_CODE
+
+    if code in REGION_NAME_BY_CODE:
+        out: dict[str, Any] = {"region": code}
+        if sub.strip():
+            out["keyword"] = sub.strip()
+        return out, True
+    return {}, False
 
 
 def prepare(db: Session, user_id: int, payload: ChatReq) -> ChatOutcome:
@@ -153,6 +158,9 @@ def stream(db: Session, user_id: int, payload: ChatReq) -> Iterator[str]:
         # 建流前的错误按 02 约定用 HTTP 状态返回，不走流
         raise
 
+    # 0. 发送一条 SSE 注释心跳，促使反向代理/开发代理立即刷出响应头
+    yield ": ping\n\n"
+
     # 1. delta：优先让模型流式说，失败就降级
     degraded = False
     error_payload: dict[str, str] | None = None
@@ -160,7 +168,13 @@ def stream(db: Session, user_id: int, payload: ChatReq) -> Iterator[str]:
 
     if ai_client.enabled():
         try:
-            for piece in ai_client.stream_chat(_chat_messages(db, outcome, payload)):
+            import inspect
+
+            sig = inspect.signature(ai_client.stream_chat)
+            kwargs: dict[str, Any] = {}
+            if "read_timeout" in sig.parameters:
+                kwargs["read_timeout"] = ai_client.STREAM_READ_TIMEOUT
+            for piece in ai_client.stream_chat(_chat_messages(db, outcome, payload), **kwargs):
                 delivered.append(piece)
                 yield _sse("delta", {"text": piece})
         except ai_client.AiUpstreamError as exc:
@@ -214,15 +228,74 @@ def stream(db: Session, user_id: int, payload: ChatReq) -> Iterator[str]:
     yield _sse("done", {"session_id": outcome.session_id, "message_id": assistant.id})
 
 
+def _listing_brief(db: Session, listing_id: int | None) -> str:
+    if not listing_id:
+        return ""
+    from app.repositories import listing_repo
+
+    item = listing_repo.get(db, listing_id)
+    if item is None or item.status != "online":
+        return ""
+    from app.constants.dicts import REGION_NAME_BY_CODE
+
+    region = REGION_NAME_BY_CODE.get(item.region_code, item.region_code)
+    parts = [
+        f"ID={item.id}",
+        f"标题={item.title}",
+        f"区域={region}",
+        f"小区={item.community or '未填写'}",
+        f"户型={item.rooms}室{item.halls}厅{item.baths}卫",
+        f"面积={float(item.area)}㎡",
+        f"月租={item.rent // 100}元",
+    ]
+    if item.metro_line:
+        parts.append(f"地铁={item.metro_line}号线步行{item.walk_minutes or 0}分钟")
+    if item.has_elevator:
+        parts.append("有电梯")
+    return "；".join(parts)
+
+
+def _cards_brief(cards: list[dict[str, Any]]) -> str:
+    if not cards:
+        return "当前平台暂无完全匹配该条件的在架房源。"
+    lines = []
+    for idx, c in enumerate(cards, 1):
+        rent_yuan = int(c.get("rent", 0)) // 100
+        tags = "、".join(c.get("tags") or [])
+        line = (
+            f"{idx}. 《{c.get('title')}》（{c.get('region_name')}·"
+            f"{c.get('community') or ''}·{c.get('layout')}·{c.get('area')}㎡·"
+            f"{rent_yuan}元/月"
+            + (f"·{tags}" if tags else "")
+            + "）"
+        )
+        lines.append(line)
+    return "\n".join(lines)
+
+
 def _chat_messages(db: Session, outcome: ChatOutcome, payload: ChatReq) -> list[dict[str, str]]:
-    """把历史与当前条件拼成模型输入。"""
+    """把历史、已识别条件与真实候选房源拼成模型输入，严禁模型编造不存在的房源。"""
+    sys_parts = [
+        (
+            "你是栖居 RentHub 大连租房平台的 AI 找房助手，"
+            "请用简洁、条理清晰的中文回答（可使用简洁的列表和加粗重点，控制在 150 字以内）。"
+        ),
+        (
+            "重要约束：只能推荐或对比下方【平台真实候选房源】或【当前咨询房源】中的真实房源，"
+            "严禁凭空编造任何不在列表里的小区、面积或价格！"
+            "如果没有匹配房源，请如实说明并建议放宽预算或区域。"
+        ),
+        "已知筛选条件：" + json.dumps(outcome.conditions, ensure_ascii=False),
+        "【平台真实候选房源】\n" + _cards_brief(outcome.cards),
+    ]
+    focus = _listing_brief(db, payload.listing_id)
+    if focus:
+        sys_parts.append("【当前咨询房源】\n" + focus)
+
     history: list[dict[str, str]] = [
         {
             "role": "system",
-            "content": (
-                "你是租房平台的找房助手，用简洁中文回答。"
-                "已知筛选条件：" + json.dumps(outcome.conditions, ensure_ascii=False)
-            ),
+            "content": "\n".join(sys_parts),
         }
     ]
     rows = ai_repo.messages_of(db, outcome.session_id)[-6:]

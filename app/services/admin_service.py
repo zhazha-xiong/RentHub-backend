@@ -12,10 +12,11 @@ from datetime import UTC, datetime
 
 from sqlalchemy.orm import Session
 
+from app.constants.dicts import REGION_NAME_BY_CODE
 from app.core.errors import AppError, ErrorCode
 from app.repositories import listing_repo, user_repo
-from app.schemas.admin import AdminListingItem, AdminListingPage
-from app.services import notification_hook
+from app.schemas.admin import AdminListingItem, AdminListingPage, AdminUserItem, AdminUserPage
+from app.services import notification_hook, qualification_service
 from app.services.search_service import SortKey
 
 
@@ -104,6 +105,7 @@ def list_listings(
         tail = rows[-1]
         next_cursor = SortKey(primary=tail.updated_at.isoformat(), id=tail.id).encode()
 
+    merchants = user_repo.get_by_ids(db, [item.merchant_id for item in rows])
     return AdminListingPage(
         items=[
             AdminListingItem(
@@ -111,12 +113,74 @@ def list_listings(
                 title=item.title,
                 status=item.status,
                 merchant_id=item.merchant_id,
+                merchant_name=(
+                    merchants[item.merchant_id].nickname
+                    if item.merchant_id in merchants
+                    else f"商家 #{item.merchant_id}"
+                ),
                 rent=item.rent,
                 region_code=item.region_code,
+                region_name=REGION_NAME_BY_CODE.get(item.region_code, item.region_code),
+                published_at=(
+                    item.published_at.isoformat()
+                    if isinstance(item.published_at, datetime)
+                    else None
+                ),
                 updated_at=(
                     item.updated_at.isoformat()
                     if isinstance(item.updated_at, datetime)
                     else str(item.updated_at)
+                ),
+            )
+            for item in rows
+        ],
+        next_cursor=next_cursor,
+    )
+
+
+def list_users(
+    db: Session,
+    *,
+    keyword: str | None = None,
+    role: str | None = None,
+    status: str | None = None,
+    limit: int = 20,
+    cursor: str | None = None,
+) -> AdminUserPage:
+    """管理员用户列表：不含管理员自身与已软删除账号。"""
+    before = None
+    if cursor:
+        key = SortKey.decode(cursor)
+        before = (datetime.fromisoformat(str(key.primary)), key.id)
+
+    limit = max(1, min(limit, 50))
+    rows = user_repo.list_users(
+        db, keyword=keyword, role=role, status=status, limit=limit, before=before
+    )
+    next_cursor = None
+    if len(rows) > limit:
+        rows = rows[:limit]
+        tail = rows[-1]
+        next_cursor = SortKey(primary=tail.created_at.isoformat(), id=tail.id).encode()
+
+    merchant_ids = [item.id for item in rows if item.role == "merchant"]
+    qual_map = qualification_service.statuses_for_users(db, merchant_ids)
+    return AdminUserPage(
+        items=[
+            AdminUserItem(
+                id=item.id,
+                account=item.account,
+                role=item.role,
+                nickname=item.nickname,
+                phone=item.phone,
+                status=item.status,
+                qualification_status=(
+                    qual_map.get(item.id, "not_submitted") if item.role == "merchant" else None
+                ),
+                created_at=(
+                    item.created_at.isoformat()
+                    if isinstance(item.created_at, datetime)
+                    else str(item.created_at)
                 ),
             )
             for item in rows

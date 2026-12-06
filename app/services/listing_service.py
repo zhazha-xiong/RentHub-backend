@@ -44,6 +44,8 @@ from app.schemas.listing import (
     ListingSpec,
     ListingWriteReq,
     MerchantBrief,
+    MerchantListingCard,
+    MerchantListingPage,
     MetroOut,
     PriceOut,
     RentBucketOut,
@@ -53,6 +55,26 @@ from app.services import qualification_service, search_service
 #: 这两种状态只允许改图片与描述
 _MEDIA_ONLY_STATUS = ("locked", "rented")
 _EDITABLE_FULL = ("draft", "offline")
+
+_ORIENTATION_NAME_BY_CODE = {item.code: item.name for item in ORIENTATIONS}
+_DECORATION_NAME_BY_CODE = {item.code: item.name for item in DECORATIONS}
+_HOUSE_TYPE_NAME_BY_CODE = {item.code: item.name for item in HOUSE_TYPES}
+_PAYMENT_METHOD_NAME_BY_CODE = {item.code: item.name for item in PAYMENT_METHODS}
+_VIEWING_METHOD_NAME_BY_CODE = {item.code: item.name for item in VIEWING_METHODS}
+
+
+def _published_label(published_at: datetime | None, status: str) -> str:
+    if published_at is None:
+        return "在租" if status == "online" else "待上架"
+    now = datetime.now(published_at.tzinfo or UTC)
+    days = max(int((now - published_at).total_seconds() // 86400), 0)
+    if days == 0:
+        return "今天上架"
+    if days == 1:
+        return "昨天上架"
+    if days <= 30:
+        return f"{days} 天前上架"
+    return "近期在架"
 
 
 # ------------------------------------------------------------------ 字典
@@ -142,6 +164,18 @@ def _card(listing: Listing, covers: dict[int, str | None]) -> ListingCard:
         floor_desc=_floor_desc(listing),
         rent=listing.rent,
         tags=_tags(listing),
+        orientation_name=(
+            _ORIENTATION_NAME_BY_CODE.get(listing.orientation, listing.orientation)
+            if listing.orientation
+            else None
+        ),
+        decoration_name=(
+            _DECORATION_NAME_BY_CODE.get(listing.decoration, listing.decoration)
+            if listing.decoration
+            else None
+        ),
+        published_at=listing.published_at.isoformat() if listing.published_at else None,
+        published_label=_published_label(listing.published_at, listing.status),
     )
 
 
@@ -209,6 +243,9 @@ def to_detail(db: Session, listing: Listing) -> ListingDetail:
             verified=verification.get(listing.merchant_id) == "approved",
         ),
         status=listing.status,
+        payment_method=listing.payment_method,
+        viewing_method=listing.viewing_method,
+        parking=listing.parking,
     )
 
 
@@ -231,23 +268,37 @@ def list_own(
     db: Session,
     merchant_id: int,
     *,
+    status: str | None = None,
+    keyword: str | None = None,
     limit: int = 20,
     cursor: str | None = None,
-) -> ListingPage:
-    """商家自己的房源管理：全部状态都可见。"""
-    from sqlalchemy import select
+) -> MerchantListingPage:
+    """商家自己的房源管理：全部状态都可见，带状态字段与聚合计数。"""
+    from sqlalchemy import func, or_, select
 
-    stmt = (
-        select(Listing)
-        .where(Listing.merchant_id == merchant_id, Listing.deleted_at.is_(None))
-        .order_by(Listing.updated_at.desc(), Listing.id.desc())
-    )
+    limit = max(1, min(limit, 50))
+    base_where = [Listing.merchant_id == merchant_id, Listing.deleted_at.is_(None)]
+    count_rows = db.execute(
+        select(Listing.status, func.count()).where(*base_where).group_by(Listing.status)
+    ).all()
+    counts: dict[str, int] = {str(st): int(cnt) for st, cnt in count_rows}
+    counts["all"] = sum(counts.values())
+
+    stmt = select(Listing).where(*base_where)
+    if status:
+        stmt = stmt.where(Listing.status == status)
+    if keyword:
+        pattern = f"%{keyword}%"
+        stmt = stmt.where(
+            or_(Listing.title.ilike(pattern), Listing.community.ilike(pattern))
+        )
     if cursor:
         key = search_service.SortKey.decode(cursor)
         stmt = stmt.where(
             (Listing.updated_at < key.primary)
             | ((Listing.updated_at == key.primary) & (Listing.id < key.id))
         )
+    stmt = stmt.order_by(Listing.updated_at.desc(), Listing.id.desc())
     rows = list(db.execute(stmt.limit(limit + 1)).scalars())
     next_cursor = None
     if len(rows) > limit:
@@ -257,7 +308,19 @@ def list_own(
             primary=tail.updated_at.isoformat(), id=tail.id
         ).encode()
     covers = _covers(db, rows)
-    return ListingPage(items=[_card(item, covers) for item in rows], next_cursor=next_cursor)
+    return MerchantListingPage(
+        items=[
+            MerchantListingCard(
+                **_card(item, covers).model_dump(),
+                status=item.status,
+                view_count=item.view_count,
+                favorite_count=item.favorite_count,
+            )
+            for item in rows
+        ],
+        next_cursor=next_cursor,
+        counts=counts,
+    )
 
 
 def get_detail(
@@ -471,13 +534,33 @@ def _own_listing(db: Session, merchant_id: int, listing_id: int) -> Listing:
 # ------------------------------------------------------------------ 收藏
 
 
-def list_favorites(db: Session, user_id: int) -> ListingPage:
-    favorites = listing_repo.favorites_of(db, user_id)
+def list_favorites(
+    db: Session,
+    user_id: int,
+    *,
+    limit: int = 20,
+    cursor: str | None = None,
+) -> ListingPage:
+    before = None
+    if cursor:
+        key = search_service.SortKey.decode(cursor)
+        before = (datetime.fromisoformat(str(key.primary)), key.id)
+
+    limit = max(1, min(limit, 50))
+    favorites = listing_repo.favorites_of(db, user_id, limit=limit, before=before)
+    next_cursor = None
+    if len(favorites) > limit:
+        favorites = favorites[:limit]
+        tail = favorites[-1]
+        next_cursor = search_service.SortKey(
+            primary=tail.created_at.isoformat(), id=tail.listing_id
+        ).encode()
+
     ids = [item.listing_id for item in favorites]
     mapping = listing_repo.listings_by_ids(db, ids)
     ordered = [mapping[item_id] for item_id in ids if item_id in mapping]
     covers = _covers(db, ordered)
-    return ListingPage(items=[_card(item, covers) for item in ordered], next_cursor=None)
+    return ListingPage(items=[_card(item, covers) for item in ordered], next_cursor=next_cursor)
 
 
 def add_favorite(db: Session, user_id: int, listing_id: int) -> None:

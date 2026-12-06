@@ -88,6 +88,7 @@ class OrderDetail(OrderOut):
     can_reject: bool
     can_complete: bool
     can_cancel: bool
+    can_pay: bool = False
 
 
 class OrderPage(_Out):

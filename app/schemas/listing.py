@@ -59,6 +59,10 @@ class ListingCard(_Out):
     floor_desc: str | None
     rent: int
     tags: list[str]
+    orientation_name: str | None = None
+    decoration_name: str | None = None
+    published_at: str | None = None
+    published_label: str | None = None
 
 
 class MerchantBrief(_Out):
@@ -108,11 +112,26 @@ class ListingDetail(ListingCard):
     price: PriceOut
     merchant: MerchantBrief
     status: ListingStatus
+    payment_method: str | None = None
+    viewing_method: str | None = None
+    parking: str | None = None
 
 
 class ListingPage(_Out):
     items: list[ListingCard]
     next_cursor: str | None
+
+
+class MerchantListingCard(ListingCard):
+    status: ListingStatus
+    view_count: int = 0
+    favorite_count: int = 0
+
+
+class MerchantListingPage(_Out):
+    items: list[MerchantListingCard]
+    next_cursor: str | None
+    counts: dict[str, int] = Field(default_factory=dict)
 
 
 # ------------------------------------------------------------------ 入参

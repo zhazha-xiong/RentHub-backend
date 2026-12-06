@@ -5,7 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, Query, Response, status
 
 from app.core.deps import AdminUser, DbDep, require_role
-from app.schemas.admin import AdminListingPage, AdminOfflineReq
+from app.schemas.admin import AdminListingPage, AdminOfflineReq, AdminUserPage
 from app.services import admin_service
 
 router = APIRouter(
@@ -39,6 +39,20 @@ def offline_listing(
 ) -> Response:
     admin_service.offline_listing(db, listing_id, payload.reason, int(operator.id))
     return Response(status_code=_NO_CONTENT)
+
+
+@router.get("/users", response_model=AdminUserPage, summary="用户列表（不含管理员）")
+def list_users(
+    db: DbDep,
+    keyword: str | None = None,
+    role: str | None = None,
+    status: str | None = None,
+    limit: int = Query(default=20, ge=1),
+    cursor: str | None = None,
+) -> AdminUserPage:
+    return admin_service.list_users(
+        db, keyword=keyword, role=role, status=status, limit=limit, cursor=cursor
+    )
 
 
 @router.post("/users/{user_id}/disable", status_code=_NO_CONTENT, summary="禁用账号")
