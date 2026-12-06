@@ -58,13 +58,42 @@ def _conditions_to_filters(conditions: dict[str, Any]) -> search_service.SearchF
     )
 
 
-def _cards_for(db: Session, conditions: dict[str, Any]) -> list[dict[str, Any]]:
-    if not conditions:
-        return []
-    page = listing_service.list_listings(
-        db, _conditions_to_filters(conditions), sort="composite", limit=MAX_CARDS
-    )
-    return [item.model_dump() for item in page.items]
+def _cards_for(
+    db: Session, conditions: dict[str, Any], listing_id: int | None = None
+) -> list[dict[str, Any]]:
+    if conditions:
+        page = listing_service.list_listings(
+            db, _conditions_to_filters(conditions), sort="composite", limit=MAX_CARDS
+        )
+        return [item.model_dump() for item in page.items]
+    if listing_id:
+        from app.repositories import listing_repo
+
+        focus = listing_repo.get(db, listing_id)
+        if focus is not None and focus.status == "online":
+            peer_filters = search_service.SearchFilters(
+                region=focus.region_code,
+                rooms=str(focus.rooms),
+                rent_type=focus.rent_type,
+            )
+            page = listing_service.list_listings(
+                db, peer_filters, sort="composite", limit=MAX_CARDS + 1
+            )
+            peers = [
+                item.model_dump() for item in page.items if item.id != focus.id
+            ][:MAX_CARDS]
+            if peers:
+                return peers
+            fallback = listing_service.list_listings(
+                db,
+                search_service.SearchFilters(region=focus.region_code),
+                sort="composite",
+                limit=MAX_CARDS + 1,
+            )
+            return [
+                item.model_dump() for item in fallback.items if item.id != focus.id
+            ][:MAX_CARDS]
+    return []
 
 
 def ensure_session(db: Session, user_id: int, payload: ChatReq) -> None:
@@ -138,12 +167,18 @@ def prepare(db: Session, user_id: int, payload: ChatReq) -> ChatOutcome:
         merged = ai_rules.merge_conditions(context, extracted.conditions)
 
     ai_repo.update_context(db, session, merged)
-    cards = _cards_for(db, merged)
+    cards = _cards_for(db, merged, payload.listing_id)
+
+    fallback_text = ai_rules.describe(merged)
+    if not merged and payload.listing_id:
+        brief = _listing_brief(db, payload.listing_id)
+        if brief:
+            fallback_text = f"已结合当前房源信息为你整理：{brief}"
 
     return ChatOutcome(
         session_id=session.id,
         message_id=0,  # 落库后再回填
-        text=ai_rules.describe(merged),
+        text=fallback_text,
         conditions=merged,
         options=extracted.options,
         cards=cards,
@@ -244,14 +279,22 @@ def _listing_brief(db: Session, listing_id: int | None) -> str:
         f"标题={item.title}",
         f"区域={region}",
         f"小区={item.community or '未填写'}",
+        f"地址={item.address}",
         f"户型={item.rooms}室{item.halls}厅{item.baths}卫",
         f"面积={float(item.area)}㎡",
+        f"楼层={item.floor or '-'} / {item.total_floor or '-'}层",
+        f"朝向={item.orientation or '未标注'}",
+        f"装修={item.decoration or '未标注'}",
         f"月租={item.rent // 100}元",
     ]
     if item.metro_line:
         parts.append(f"地铁={item.metro_line}号线步行{item.walk_minutes or 0}分钟")
+    else:
+        parts.append("地铁=未标注紧邻地铁（非近地铁）")
     if item.has_elevator:
         parts.append("有电梯")
+    if item.description:
+        parts.append(f"房源描述={item.description[:120]}")
     return "；".join(parts)
 
 

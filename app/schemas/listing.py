@@ -117,9 +117,16 @@ class ListingDetail(ListingCard):
     parking: str | None = None
 
 
+class ListingPageStats(_Out):
+    total: int
+    today_new: int
+
+
 class ListingPage(_Out):
     items: list[ListingCard]
     next_cursor: str | None
+    total: int = 0
+    stats: ListingPageStats | None = None
 
 
 class MerchantListingCard(ListingCard):

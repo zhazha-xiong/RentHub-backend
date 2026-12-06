@@ -79,8 +79,9 @@ class PeerOut(_Out):
 class PriceResp(_Out):
     range: PriceRangeOut
     sample_count: int
+    effective_count: int = 0
     relaxed: bool
-    relaxed_on: list[Literal["area_bucket", "rooms"]] = Field(default_factory=list)
+    relaxed_on: list[Literal["area_bucket", "rooms", "rent_type"]] = Field(default_factory=list)
     peers: list[PeerOut] = Field(default_factory=list)
     note: str
 

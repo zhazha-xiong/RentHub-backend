@@ -12,7 +12,13 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from app.constants.dicts import REGION_NAME_BY_CODE
+from app.constants.dicts import (
+    DECORATIONS,
+    HOUSE_TYPES,
+    ORIENTATIONS,
+    REGION_NAME_BY_CODE,
+    RENT_TYPES,
+)
 from app.core.errors import AppError, ErrorCode
 from app.repositories import listing_repo
 from app.schemas.ai import CopyCandidate, CopyDraft, CopyReq, CopyResp
@@ -33,7 +39,11 @@ _FACT_LABELS: dict[str, str] = {
     "parking": "车位",
 }
 
-_DECORATION_NAMES = {"fine": "精装", "simple": "简装", "luxury": "豪装", "rough": "毛坯"}
+_DECORATION_CODE_TO_NAME = {item.code: item.name for item in DECORATIONS}
+_DECORATION_WORD_TO_CODE = {item.name: item.code for item in DECORATIONS}
+_ORIENTATION_CODE_TO_NAME = {item.code: item.name for item in ORIENTATIONS}
+_HOUSE_TYPE_CODE_TO_NAME = {item.code: item.name for item in HOUSE_TYPES}
+_RENT_TYPE_CODE_TO_NAME = {item.code: item.name for item in RENT_TYPES}
 
 
 def _draft_from_listing(db, listing_id: int) -> CopyDraft:
@@ -103,24 +113,61 @@ def _filled(draft: CopyDraft) -> dict[str, Any]:
     return {key: value for key, value in _facts_of(draft).items() if value not in (None, "")}
 
 
+def _format_fact_for_prompt(key: str, value: Any, draft: CopyDraft) -> str:
+    if key == "rent":
+        yuan = int(round(int(value) / 100))
+        return f"月租金：{yuan} 元/月"
+    if key == "area":
+        val = float(value)
+        area_str = f"{int(val)}" if val.is_integer() else f"{val:g}"
+        return f"面积：{area_str} 平方米"
+    if key == "metro_line":
+        line_str = f"地铁{value}号线" if not str(value).startswith("地铁") else str(value)
+        if draft.walk_minutes:
+            line_str += f"（步行约 {draft.walk_minutes} 分钟）"
+        return f"地铁：{line_str}"
+    if key == "floor":
+        if draft.total_floor:
+            return f"楼层：第 {value} 层（共 {draft.total_floor} 层）"
+        return f"楼层：第 {value} 层"
+    if key == "orientation":
+        return f"朝向：{_ORIENTATION_CODE_TO_NAME.get(str(value), str(value))}"
+    if key == "decoration":
+        return f"装修：{_DECORATION_CODE_TO_NAME.get(str(value), str(value))}"
+    return f"{_FACT_LABELS.get(key, key)}：{value}"
+
+
 def _prompt(draft: CopyDraft, field: str) -> list[dict[str, str]]:
     filled = _filled(draft)
-    lines = [f"{_FACT_LABELS.get(key, key)}：{value}" for key, value in filled.items()]
-    if draft.rooms:
-        layout = f"{draft.rooms} 室"
-        if draft.halls:
-            layout += f" {draft.halls} 厅"
-        lines.append(f"户型：{layout}")
+    lines: list[str] = []
     if region := REGION_NAME_BY_CODE.get(draft.region_code or ""):
         lines.append(f"区域：{region}")
+    if draft.rent_type:
+        lines.append(f"租赁方式：{_RENT_TYPE_CODE_TO_NAME.get(draft.rent_type, draft.rent_type)}")
+    if draft.house_type:
+        ht_name = _HOUSE_TYPE_CODE_TO_NAME.get(draft.house_type, draft.house_type)
+        lines.append(f"房屋类型：{ht_name}")
+    if draft.rooms:
+        layout = f"{draft.rooms} 室"
+        if draft.halls is not None:
+            layout += f" {draft.halls} 厅"
+        if draft.baths is not None:
+            layout += f" {draft.baths} 卫"
+        lines.append(f"户型：{layout}")
+    if draft.has_elevator:
+        lines.append("电梯：有电梯")
+    for key, value in filled.items():
+        lines.append(_format_fact_for_prompt(key, value, draft))
 
     instruction = (
         "你是租房平台的文案助手。只使用下面这些已知信息写标题，"
-        "不要编造未提供的任何事实（小区名、地铁、楼层、面积、租金等都不能凭空添加）。"
+        "不要编造未提供的任何事实（小区名、地铁、楼层、面积、租金、学区、宠物等都不能凭空添加）。"
+        "注意租金单位已是人民币元/月，请原样引用。"
         f"输出 {CANDIDATE_COUNT} 条，每行一条，不要编号，不要解释。"
         if field == "title"
         else "你是租房平台的文案助手。只使用下面这些已知信息写房源描述，"
-        "不要编造未提供的任何事实。"
+        "不要编造未提供的任何事实（未填的小区名、地铁、学区、宠物等严禁出现）。"
+        "注意已知信息中的月租金单位已是人民币「元/月」，请直接按该元数表述，切勿乘以或除以 100。"
         f"输出 {CANDIDATE_COUNT} 条，每条一段，用空行分隔，不要编号。"
     )
     return [
@@ -166,37 +213,52 @@ def _violations(text: str, draft: CopyDraft) -> list[str]:
     if metro and str(filled.get("metro_line") or "") != metro.group(1):
         problems.append("地铁")
 
-    # 楼层：提到「N 楼/层」但草稿没填或数值不符
-    floor = re.search(r"(\d{1,3})\s*(?:楼|层)", text)
-    if floor and str(filled.get("floor") or "") != floor.group(1):
-        problems.append("楼层")
+    # 楼层：提到「N 楼/层」但草稿没填或数值不符（允许所在层与总楼层）
+    floor_mentions = re.findall(r"(\d{1,3})\s*(?:楼|层)", text)
+    if floor_mentions:
+        allowed_floors = {
+            str(v) for v in (filled.get("floor"), draft.total_floor) if v is not None
+        }
+        if not allowed_floors or any(m not in allowed_floors for m in floor_mentions):
+            problems.append("楼层")
 
     # 面积：提到「N 平/平方米」但与草稿面积不符
-    area = re.search(r"(\d{2,4}(?:\.\d)?)\s*(?:平|平方米|平米)", text)
+    area = re.search(r"(\d{1,4}(?:\.\d)?)\s*(?:平|平方米|平米|㎡)", text)
     if area:
         draft_area = filled.get("area")
         if draft_area is None or abs(float(draft_area) - float(area.group(1))) > 0.05:
             problems.append("面积")
 
     # 租金：提到「N 元」但与草稿月租不符（草稿以「分」存）
-    rent = re.search(r"(\d{3,6})\s*元", text)
+    rent = re.search(r"(\d{2,6})\s*元", text)
     if rent:
         draft_rent = filled.get("rent")
-        if draft_rent is None or int(draft_rent) // 100 != int(rent.group(1)):
+        if draft_rent is None or int(round(int(draft_rent) / 100)) != int(rent.group(1)):
             problems.append("租金")
 
     # 装修：提到精装/简装等但与草稿不符
-    for word, code in _DECORATION_NAMES.items():
-        if word in text and filled.get("decoration") != code:
+    draft_dec = filled.get("decoration")
+    draft_dec_code = _DECORATION_WORD_TO_CODE.get(str(draft_dec), str(draft_dec or ""))
+    for word, code in _DECORATION_WORD_TO_CODE.items():
+        if word in text and draft_dec_code != code:
             problems.append("装修")
             break
 
     return problems
 
 
+def _merge_draft(base: CopyDraft, override: CopyDraft) -> CopyDraft:
+    merged = base.model_dump()
+    for key in override.model_fields_set:
+        merged[key] = getattr(override, key)
+    return CopyDraft(**merged)
+
+
 def generate(db, merchant_id: int, payload: CopyReq) -> CopyResp:
     draft: CopyDraft | None
-    if payload.listing_id is not None:
+    if payload.listing_id is not None and payload.draft is not None:
+        draft = _merge_draft(_draft_from_listing(db, payload.listing_id), payload.draft)
+    elif payload.listing_id is not None:
         draft = _draft_from_listing(db, payload.listing_id)
     else:
         draft = payload.draft

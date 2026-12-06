@@ -10,6 +10,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.constants.dicts import (
@@ -40,6 +41,7 @@ from app.schemas.listing import (
     ListingDetail,
     ListingFacilities,
     ListingPage,
+    ListingPageStats,
     ListingPatchReq,
     ListingSpec,
     ListingWriteReq,
@@ -192,11 +194,35 @@ def _service_fee(listing: Listing) -> int:
     return int(round(listing.rent * float(listing.service_fee_rate)))
 
 
+def _site_stats(db: Session) -> ListingPageStats:
+    now = datetime.now(UTC)
+    day_ago = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    total_online = int(
+        db.execute(
+            select(func.count(Listing.id)).where(
+                Listing.deleted_at.is_(None), Listing.status == "online"
+            )
+        ).scalar_one()
+    )
+    today_new = int(
+        db.execute(
+            select(func.count(Listing.id)).where(
+                Listing.deleted_at.is_(None),
+                Listing.status == "online",
+                Listing.published_at >= day_ago,
+            )
+        ).scalar_one()
+    )
+    return ListingPageStats(total=total_online, today_new=today_new)
+
+
 def to_page(db: Session, result: search_service.SearchResult) -> ListingPage:
     covers = _covers(db, result.listings)
     return ListingPage(
         items=[_card(item, covers) for item in result.listings],
         next_cursor=result.next_cursor,
+        total=result.total,
+        stats=_site_stats(db),
     )
 
 
@@ -274,8 +300,6 @@ def list_own(
     cursor: str | None = None,
 ) -> MerchantListingPage:
     """商家自己的房源管理：全部状态都可见，带状态字段与聚合计数。"""
-    from sqlalchemy import func, or_, select
-
     limit = max(1, min(limit, 50))
     base_where = [Listing.merchant_id == merchant_id, Listing.deleted_at.is_(None)]
     count_rows = db.execute(

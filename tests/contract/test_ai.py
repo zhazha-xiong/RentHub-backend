@@ -577,3 +577,73 @@ def test_copy_merchant_only(client, db_session, tenant_headers) -> None:
         json={"field": "title", "draft": {"area": 80}},
     )
     assert resp.status_code == 403
+
+
+def test_copy_formats_rent_in_yuan_and_merges_draft_over_listing(
+    client, db_session, merchant, merchant_headers, monkeypatch
+) -> None:
+    """月租以分存储但传给模型应换算为元，且同时传 listing_id + draft 时以 draft 新填值为准。"""
+    listing = make_listing(
+        db_session,
+        merchant.id,
+        status="draft",
+        rent=50000,
+        decoration="rough",
+        area=Decimal("6.0"),
+        rooms=1,
+    )
+    captured: list[list[dict[str, str]]] = []
+
+    def _fake(messages):
+        captured.append(messages)
+        return (
+            "金州区6平方米精装单间，月租500元，拎包入住。\n\n"
+            "6平精装一室，月租金500元，5层采光充足。\n\n"
+            "精装合租单间6平方米，500元每月。"
+        )
+
+    monkeypatch.setattr(ai_client, "complete", _fake)
+    resp = client.post(
+        "/api/v1/ai/copy",
+        headers=merchant_headers,
+        json={
+            "listing_id": listing.id,
+            "field": "description",
+            "draft": {
+                "region_code": "210213",
+                "area": 6,
+                "rooms": 1,
+                "floor": 5,
+                "total_floor": 7,
+                "rent": 50000,
+                "decoration": "fine",
+                "rent_type": "shared",
+            },
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    user_prompt = captured[0][1]["content"]
+    assert "500 元/月" in user_prompt
+    assert "50000" not in user_prompt
+    assert "装修：精装" in user_prompt
+    assert "毛坯" not in user_prompt
+    candidates = resp.json()["candidates"]
+    assert all(c["valid"] for c in candidates), candidates
+
+
+def test_price_reference_relaxes_rent_type_when_shared_stats_absent(
+    client, db_session, merchant_headers
+) -> None:
+    """某区域仅有整租统计行而查询合租时，应继续放宽 rent_type 返回同区域真实区间而非 0。"""
+    _seed_stats(db_session, region="210213", rooms=2, bucket="70-90", rent_type="whole")
+    resp = client.post(
+        "/api/v1/ai/price-reference",
+        headers=merchant_headers,
+        json={"region_code": "210213", "rooms": 1, "area": 6, "rent_type": "shared"},
+    )
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["relaxed"] is True
+    assert "rent_type" in body["relaxed_on"]
+    assert body["range"]["median"] == 300000
+    assert body["effective_count"] == 12

@@ -45,7 +45,7 @@ def area_bucket_for(area: Decimal | float) -> str:
 def _peers_for(
     db: Session, target: CopyDraft | Listing, region_code: str, rooms: int
 ) -> list[PeerOut]:
-    """对标房源：同区域同室数、在架、面积最接近的几条。"""
+    """对标房源：优先同区域同室数，不足时放宽到同区域全户型，按面积最接近排序。"""
     area = float(target.area) if target.area is not None else None
     stmt = (
         select(Listing)
@@ -58,6 +58,18 @@ def _peers_for(
         .limit(200)
     )
     rows = list(db.execute(stmt).scalars())
+    if not rows:
+        rows = list(
+            db.execute(
+                select(Listing)
+                .where(
+                    Listing.deleted_at.is_(None),
+                    Listing.status == "online",
+                    Listing.region_code == region_code,
+                )
+                .limit(200)
+            ).scalars()
+        )
     if area is not None:
         rows.sort(key=lambda item: abs(float(item.area) - area))
     return [
@@ -71,16 +83,55 @@ def _peers_for(
     ]
 
 
-def _note(relaxed_on: list[str], sample_count: int) -> str:
+def _percentile(values: list[int], ratio: float) -> int:
+    if not values:
+        return 0
+    if len(values) == 1:
+        return values[0]
+    pos = (len(values) - 1) * ratio
+    low = int(pos)
+    high = min(low + 1, len(values) - 1)
+    weight = pos - low
+    return int(round(values[low] * (1 - weight) + values[high] * weight))
+
+
+def _live_region_quantiles(db: Session, region_code: str) -> tuple[dict[str, int], int]:
+    """当 price_stats 尚无该区域聚合行时，实时从同区域在架房源计算分位数。"""
+    rents = sorted(
+        int(r)
+        for r in db.execute(
+            select(Listing.rent).where(
+                Listing.deleted_at.is_(None),
+                Listing.status == "online",
+                Listing.region_code == region_code,
+                Listing.rent > 0,
+            )
+        ).scalars()
+    )
+    if not rents:
+        return {"p25": 0, "p50": 0, "p75": 0}, 0
+    return (
+        {
+            "p25": _percentile(rents, 0.25),
+            "p50": _percentile(rents, 0.50),
+            "p75": _percentile(rents, 0.75),
+        },
+        len(rents),
+    )
+
+
+def _note(relaxed_on: list[str], sample_count: int, effective_count: int) -> str:
     if not relaxed_on:
         return f"基于同区域同户型 {sample_count} 条在架房源统计。"
     parts = []
     if "area_bucket" in relaxed_on:
         parts.append("扩大面积段")
     if "rooms" in relaxed_on:
-        parts.append("忽略室数")
+        parts.append("放宽到同区域全户型")
+    if "rent_type" in relaxed_on:
+        parts.append("合并整租/合租")
     return (
-        f"同口径样本仅 {sample_count} 条，已{'并'.join(parts)}后放宽统计，"
+        f"同口径样本仅 {sample_count} 条，已{'、'.join(parts)}统计（共 {effective_count} 条样本），"
         "结果仅供参考。"
     )
 
@@ -127,10 +178,11 @@ def price_reference(
         return PriceResp(
             range=PriceRangeOut(min=exact.p25, max=exact.p75, median=exact.p50),
             sample_count=exact.sample_count,
+            effective_count=exact.sample_count,
             relaxed=False,
             relaxed_on=[],
             peers=_peers_for(db, source, region_code, rooms),
-            note=_note([], exact.sample_count),
+            note=_note([], exact.sample_count, exact.sample_count),
         )
 
     # 2) 放宽：先忽略面积段
@@ -140,7 +192,7 @@ def price_reference(
     )
     total = sum(row.sample_count for row in wider)
 
-    # 3) 仍不足：忽略室数
+    # 3) 仍不足：忽略室数（同区域同租赁方式全户型）
     if total < MIN_SAMPLE:
         relaxed_on.append("rooms")
         wider = ai_repo.latest_stats_ignoring(
@@ -153,26 +205,57 @@ def price_reference(
         )
         total = sum(row.sample_count for row in wider)
 
+    # 4) 若该租赁方式在统计表为 0（如该区暂无合租统计行），继续放宽租赁方式至同区域全部统计行
     if total == 0:
+        relaxed_on.append("rent_type")
+        wider = ai_repo.latest_stats_ignoring(
+            db,
+            region_code=region_code,
+            rooms=rooms,
+            rent_type=rent_type,
+            ignore_area=True,
+            ignore_rooms=True,
+            ignore_rent_type=True,
+        )
+        total = sum(row.sample_count for row in wider)
+
+    if total > 0:
+        weighted = _weighted_quantiles(wider)
         return PriceResp(
-            range=PriceRangeOut(min=0, max=0, median=0),
+            range=PriceRangeOut(
+                min=weighted["p25"], max=weighted["p75"], median=weighted["p50"]
+            ),
             sample_count=sample_count,
+            effective_count=total,
             relaxed=True,
             relaxed_on=relaxed_on,
             peers=_peers_for(db, source, region_code, rooms),
-            note=f"该区域暂无足够样本（原始 {sample_count} 条），已放宽到同区域全户型统计。",
+            note=_note(relaxed_on, sample_count, total),
         )
 
-    weighted = _weighted_quantiles(wider)
+    # 5) 兜底：若 price_stats 尚未跑批，实时查同区域在架房源
+    live_q, live_count = _live_region_quantiles(db, region_code)
+    if live_count > 0:
+        return PriceResp(
+            range=PriceRangeOut(
+                min=live_q["p25"], max=live_q["p75"], median=live_q["p50"]
+            ),
+            sample_count=sample_count,
+            effective_count=live_count,
+            relaxed=True,
+            relaxed_on=relaxed_on,
+            peers=_peers_for(db, source, region_code, rooms),
+            note=_note(relaxed_on, sample_count, live_count),
+        )
+
     return PriceResp(
-        range=PriceRangeOut(
-            min=weighted["p25"], max=weighted["p75"], median=weighted["p50"]
-        ),
+        range=PriceRangeOut(min=0, max=0, median=0),
         sample_count=sample_count,
+        effective_count=0,
         relaxed=True,
         relaxed_on=relaxed_on,
         peers=_peers_for(db, source, region_code, rooms),
-        note=_note(relaxed_on, sample_count),
+        note="该区域当前暂无在架房源样本，暂时无法计算参考价区间。",
     )
 
 
