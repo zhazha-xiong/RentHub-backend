@@ -197,14 +197,24 @@ def remove_favorite(db: Session, user_id: int, listing_id: int) -> bool:
     return True
 
 
-def favorites_of(db: Session, user_id: int) -> list[Favorite]:
-    return list(
-        db.execute(
-            select(Favorite)
-            .where(Favorite.user_id == user_id)
-            .order_by(Favorite.created_at.desc(), Favorite.listing_id.desc())
-        ).scalars()
-    )
+def favorites_of(
+    db: Session,
+    user_id: int,
+    *,
+    limit: int | None = None,
+    before: tuple[datetime, int] | None = None,
+) -> list[Favorite]:
+    stmt = select(Favorite).where(Favorite.user_id == user_id)
+    if before is not None:
+        created_at, last_listing_id = before
+        stmt = stmt.where(
+            (Favorite.created_at < created_at)
+            | ((Favorite.created_at == created_at) & (Favorite.listing_id < last_listing_id))
+        )
+    stmt = stmt.order_by(Favorite.created_at.desc(), Favorite.listing_id.desc())
+    if limit is not None:
+        stmt = stmt.limit(limit + 1)
+    return list(db.execute(stmt).scalars())
 
 
 def listings_by_ids(db: Session, ids: list[int]) -> dict[int, Listing]:

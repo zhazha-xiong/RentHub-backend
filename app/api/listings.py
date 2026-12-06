@@ -13,6 +13,7 @@ from app.schemas.listing import (
     ListingPatchReq,
     ListingStatusReq,
     ListingWriteReq,
+    MerchantListingPage,
     Sort,
 )
 from app.services import listing_service, search_service
@@ -63,15 +64,19 @@ def list_listings(
     return listing_service.list_listings(db, filters, sort=sort, limit=limit, cursor=cursor)
 
 
-@router.get("/mine", response_model=ListingPage, summary="我的房源（商家，全部状态）")
+@router.get("/mine", response_model=MerchantListingPage, summary="我的房源（商家，全部状态）")
 def list_mine(
     db: DbDep,
     user: CurrentUser,
-    limit: int = Query(default=20, ge=1, le=50),
+    status: str | None = None,
+    keyword: str | None = None,
+    limit: int = Query(default=20, ge=1),
     cursor: str | None = None,
-) -> ListingPage:
+) -> MerchantListingPage:
     _require_merchant(user)
-    return listing_service.list_own(db, user.id, limit=limit, cursor=cursor)
+    return listing_service.list_own(
+        db, user.id, status=status, keyword=keyword, limit=limit, cursor=cursor
+    )
 
 
 @router.get("/{listing_id}", response_model=ListingDetail, summary="房源详情")
@@ -125,8 +130,13 @@ def change_status(
 
 
 @favorites_router.get("", response_model=ListingPage, summary="我的收藏")
-def list_favorites(db: DbDep, user: CurrentUser) -> ListingPage:
-    return listing_service.list_favorites(db, user.id)
+def list_favorites(
+    db: DbDep,
+    user: CurrentUser,
+    limit: int = Query(default=20, ge=1),
+    cursor: str | None = None,
+) -> ListingPage:
+    return listing_service.list_favorites(db, user.id, limit=limit, cursor=cursor)
 
 
 @favorites_router.post("/{listing_id}", status_code=_NO_CONTENT, summary="收藏（幂等）")

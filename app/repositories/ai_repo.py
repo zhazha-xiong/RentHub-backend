@@ -91,19 +91,20 @@ def latest_stats_ignoring(
     rent_type: str,
     ignore_area: bool = False,
     ignore_rooms: bool = False,
+    ignore_rent_type: bool = False,
 ) -> list[PriceStat]:
-    """放宽口径时用：忽略面积段或室数，返回每个分组最近一天的行。"""
-    stmt = select(PriceStat).where(
-        PriceStat.region_code == region_code, PriceStat.rent_type == rent_type
-    )
+    """放宽口径时用：忽略面积段、室数或租赁类型，返回每个分组最近一天的行。"""
+    stmt = select(PriceStat).where(PriceStat.region_code == region_code)
+    if not ignore_rent_type:
+        stmt = stmt.where(PriceStat.rent_type == rent_type)
     if not ignore_rooms:
         stmt = stmt.where(PriceStat.rooms == rooms)
     rows = list(db.execute(stmt.order_by(PriceStat.stat_date.desc())).scalars())
 
     # 每组只留最新一天
-    latest: dict[tuple[int, str], PriceStat] = {}
+    latest: dict[tuple[int, str, str], PriceStat] = {}
     for row in rows:
-        key = (row.rooms, row.area_bucket)
+        key = (row.rooms, row.area_bucket, row.rent_type)
         if key not in latest or row.stat_date > latest[key].stat_date:
             latest[key] = row
     return list(latest.values())

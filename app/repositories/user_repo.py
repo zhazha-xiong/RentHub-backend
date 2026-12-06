@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from sqlalchemy import select, update
+from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session
 
 from app.models.user import User
@@ -15,6 +15,47 @@ def get_by_id(db: Session, user_id: int, *, include_deleted: bool = False) -> Us
     if not include_deleted:
         stmt = stmt.where(User.deleted_at.is_(None))
     return db.execute(stmt).scalar_one_or_none()
+
+
+def get_by_ids(
+    db: Session, user_ids: list[int], *, include_deleted: bool = True
+) -> dict[int, User]:
+    if not user_ids:
+        return {}
+    stmt = select(User).where(User.id.in_(set(user_ids)))
+    if not include_deleted:
+        stmt = stmt.where(User.deleted_at.is_(None))
+    rows = db.execute(stmt).scalars()
+    return {row.id: row for row in rows}
+
+
+def list_users(
+    db: Session,
+    *,
+    keyword: str | None = None,
+    role: str | None = None,
+    status: str | None = None,
+    limit: int = 20,
+    before: tuple[datetime, int] | None = None,
+) -> list[User]:
+    stmt = select(User).where(User.deleted_at.is_(None), User.role != "admin")
+    if role:
+        stmt = stmt.where(User.role == role)
+    if status:
+        stmt = stmt.where(User.status == status)
+    if keyword:
+        pattern = f"%{keyword}%"
+        stmt = stmt.where(
+            or_(User.account.ilike(pattern), User.nickname.ilike(pattern))
+        )
+    if before is not None:
+        created_at, last_id = before
+        stmt = stmt.where(
+            (User.created_at < created_at)
+            | ((User.created_at == created_at) & (User.id < last_id))
+        )
+    stmt = stmt.order_by(User.created_at.desc(), User.id.desc()).limit(limit + 1)
+    return list(db.execute(stmt).scalars())
 
 
 def get_by_account(db: Session, account: str) -> User | None:
@@ -82,6 +123,8 @@ __all__ = [
     "create",
     "get_by_account",
     "get_by_id",
+    "get_by_ids",
+    "list_users",
     "set_status",
     "touch_login",
     "update_profile",

@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import sys
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -22,6 +23,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from app.core import storage
 from app.core.db import SessionLocal
 from app.core.security import hash_password
 from app.models.ai import AiMessage, AiSession, PriceStat
@@ -38,6 +40,18 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 PASSWORD = "Passw0rd123"
+
+# 1x1 有效 JPEG 占位图，确保种子图片在 MEDIA_ROOT 下物理存在，避免 /media 与 /files 返回 404
+_SEED_JPEG = base64.b64decode(
+    "/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////"
+    "////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFAAB"
+    "AAAAAAAAAAAAAAAAAAAACf/aAAgBAQABPxA="
+)
+
+
+def _ensure_media_file(object_key: str) -> None:
+    if not storage.exists(object_key):
+        storage.put(object_key, _SEED_JPEG)
 
 TENANTS = ["tenant01", "tenant02"]
 MERCHANTS = ["merchant01", "merchant02"]
@@ -257,11 +271,13 @@ def _ensure_qualification(db: Session, user: User, status: str) -> MerchantQuali
     db.flush()
 
     for index, file_type in enumerate(("business_license", "legal_id")):
+        key = f"qualifications/{user.id}/seed-{index}.jpg"
+        _ensure_media_file(key)
         db.add(
             QualificationFile(
                 qualification_id=record.id,
                 file_type=file_type,
-                object_key=f"qualifications/{user.id}/seed-{index}.jpg",
+                object_key=key,
                 file_name=f"{file_type}.jpg",
                 sort=index,
             )
@@ -306,10 +322,12 @@ def _ensure_listings(db: Session, merchant: User) -> list[Listing]:
         db.flush()
 
         for index in range(2):
+            key = f"listings/{merchant.id}/{listing.id}-{index}.jpg"
+            _ensure_media_file(key)
             db.add(
                 ListingImage(
                     listing_id=listing.id,
-                    object_key=f"listings/{merchant.id}/{listing.id}-{index}.jpg",
+                    object_key=key,
                     sort=index,
                     is_cover=index == 0,
                 )

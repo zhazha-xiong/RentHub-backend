@@ -70,10 +70,13 @@ class QualifyRejectReq(_In):
 class AdminQualificationItem(_Out):
     id: int
     user_id: int
+    merchant_name: str = ""
     status: QualificationStatus
     legal_name: str
     shop_name: str | None
     submitted_at: str | None
+    reviewed_at: str | None = None
+    reject_reason: str | None = None
     files: list[QualificationFileOut]
 
 

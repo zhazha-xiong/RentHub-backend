@@ -26,13 +26,32 @@ class AdminListingItem(_Out):
     title: str
     status: str
     merchant_id: int
+    merchant_name: str = ""
     rent: int
     region_code: str
+    region_name: str = ""
+    published_at: str | None = None
     updated_at: str
 
 
 class AdminListingPage(_Out):
     items: list[AdminListingItem]
+    next_cursor: str | None
+
+
+class AdminUserItem(_Out):
+    id: int
+    account: str
+    role: str
+    nickname: str
+    phone: str | None = None
+    status: str
+    qualification_status: str | None = None
+    created_at: str
+
+
+class AdminUserPage(_Out):
+    items: list[AdminUserItem]
     next_cursor: str | None
 
 
@@ -45,4 +64,6 @@ __all__ = [
     "AdminListingItem",
     "AdminListingPage",
     "AdminOfflineReq",
+    "AdminUserItem",
+    "AdminUserPage",
 ]

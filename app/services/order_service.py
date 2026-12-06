@@ -100,7 +100,9 @@ def payment_out(payment) -> PaymentOut:
     )
 
 
-def _can_actions(order: Order, viewer_id: int, viewer_role: str) -> dict[str, bool]:
+def _can_actions(
+    order: Order, viewer_id: int, viewer_role: str, *, paid: bool = False
+) -> dict[str, bool]:
     is_merchant_owner = viewer_role == "merchant" and viewer_id == order.merchant_id
     is_tenant_owner = viewer_role == "tenant" and viewer_id == order.tenant_id
     return {
@@ -108,6 +110,7 @@ def _can_actions(order: Order, viewer_id: int, viewer_role: str) -> dict[str, bo
         "can_reject": is_merchant_owner and order.status == "pending",
         "can_complete": is_merchant_owner and order.status == "confirmed",
         "can_cancel": is_tenant_owner and order.status == "pending",
+        "can_pay": is_tenant_owner and order.status == "pending" and not paid,
     }
 
 
@@ -142,13 +145,15 @@ def to_detail(db: Session, order: Order, viewer_id: int, viewer_role: str) -> Or
             )
         )
 
+    raw_payments = order_repo.payments_of(db, order.id)
+    paid = any(item.type == "pay" and item.status == "success" for item in raw_payments)
     return OrderDetail(
         **to_out(order).model_dump(),
         listing_title=(order.snapshot or {}).get("title", ""),
         cover=cover,
         logs=logs,
-        payments=[payment_out(item) for item in order_repo.payments_of(db, order.id)],
-        **_can_actions(order, viewer_id, viewer_role),
+        payments=[payment_out(item) for item in raw_payments],
+        **_can_actions(order, viewer_id, viewer_role, paid=paid),
     )
 
 

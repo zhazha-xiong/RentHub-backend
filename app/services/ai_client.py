@@ -20,7 +20,10 @@ import httpx
 from app.core.config import settings
 
 #: 单次生成的 token 上限。网关对长输出不友好，压小以保证及时返回。
-MAX_TOKENS = 160
+MAX_TOKENS = 200
+#: 流式对话的首包等待上限（秒）。上游网关偶发排队 15~30s，快速降级到规则结果避免页面假死。
+STREAM_FIRST_BYTE_TIMEOUT = 6.0
+STREAM_READ_TIMEOUT = 8.0
 
 
 class AiUpstreamError(RuntimeError):
@@ -80,12 +83,24 @@ def _extract_delta(chunk: str) -> str | None:
     return final if isinstance(final, str) and final else None
 
 
-def stream_chat(messages: list[dict[str, str]]) -> Iterator[str]:
+def stream_chat(
+    messages: list[dict[str, str]],
+    *,
+    read_timeout: float | None = None,
+) -> Iterator[str]:
     """流式产出模型增量文本。调用方负责捕获 `AiUpstreamError` 做降级。"""
     if not enabled():
         raise AiUpstreamError("模型未配置")
 
-    timeout = httpx.Timeout(settings.LLM_TIMEOUT_SECONDS, connect=3.0)
+    effective_read = (
+        read_timeout if read_timeout is not None else float(settings.LLM_TIMEOUT_SECONDS)
+    )
+    timeout = httpx.Timeout(
+        connect=3.0,
+        read=effective_read,
+        write=5.0,
+        pool=3.0,
+    )
     try:
         with (
             httpx.Client(timeout=timeout) as client,
@@ -96,6 +111,8 @@ def stream_chat(messages: list[dict[str, str]]) -> Iterator[str]:
             if response.status_code != 200:
                 raise AiUpstreamError(f"模型返回 {response.status_code}")
             for raw in response.iter_lines():
+                if raw.strip() == "data: [DONE]":
+                    break
                 piece = _extract_delta(raw)
                 if piece:
                     yield piece

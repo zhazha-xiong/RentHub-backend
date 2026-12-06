@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import AppError, ErrorCode
 from app.core.storage import private_url
-from app.repositories import qualification_repo
+from app.repositories import qualification_repo, user_repo
 from app.schemas.auth import QualificationStatus
 from app.schemas.qualification import (
     AdminQualificationItem,
@@ -252,15 +252,23 @@ def list_for_admin(
             primary=_iso(tail.submitted_at) or "1970-01-01T00:00:00+00:00", id=tail.id
         ).encode()
 
+    users = user_repo.get_by_ids(db, [item.user_id for item in rows])
     return AdminQualificationPage(
         items=[
             AdminQualificationItem(
                 id=item.id,
                 user_id=item.user_id,
+                merchant_name=(
+                    users[item.user_id].nickname
+                    if item.user_id in users
+                    else (item.shop_name or item.legal_name)
+                ),
                 status=item.status,
                 legal_name=item.legal_name,
                 shop_name=item.shop_name,
                 submitted_at=_iso(item.submitted_at),
+                reviewed_at=_iso(item.reviewed_at),
+                reject_reason=item.reject_reason,
                 files=_files_out(db, item.id, item.user_id),
             )
             for item in rows

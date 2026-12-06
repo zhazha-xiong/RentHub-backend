@@ -64,7 +64,7 @@ class Settings(BaseSettings):
     LLM_BASE_URL: str | None = None
     LLM_API_KEY: str | None = None
     LLM_MODEL: str | None = None
-    LLM_TIMEOUT_SECONDS: int = 8
+    LLM_TIMEOUT_SECONDS: int = 30
 
     # --- 可选：跨域 ---
     # 逗号分隔的来源白名单，如 http://localhost:5173,http://127.0.0.1:5173
